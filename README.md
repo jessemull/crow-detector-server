@@ -258,7 +258,7 @@ The system uses ECDSA (Elliptic Curve Digital Signature Algorithm) for device au
 
 - **pi-user**: User interaction device (camera, LCD, feed button).
 - **pi-porch**: Porch camera device (motion clips under `porch/`).
-- **pi-feeder**: Feeder host. Signs dispense proofs and animal-visit uploads. The relay is separate hardware and is not driven by the recorder.
+- **pi-feeder**: Feeder host identity. The LAN video recorder signs dispense proofs and animal-visit uploads. The GPIO relay Pi signs with the same device id on a separate claim lane (`/feeder/dispense/relay/*`).
 
 ### Authentication Flow
 
@@ -289,7 +289,7 @@ The system provides secure image upload capabilities through pre-signed S3 URLs:
 - **`POST /urls/feeder`**: Generate a size-capped signed URL for feeder mp4 uploads (`pi-feeder`).
 - **`GET /porch/clips`**: Public list of porch clips with short-lived playback URLs.
 - **`GET /feeder/status`**, **`GET /feeder/feeds`**, **`POST /feeder/dispense`**, **`GET /feeder/dispense/{id}`**, **`GET /feeder/clips`**: Public cooldown status, grouped gallery, dispense, and flat visit list.
-- **`GET /feeder/dispense/pending`**, **`PATCH /feeder/dispense/{id}`**, **`POST /feeder/classify`**, **`POST /feeder/visits`**: Feeder host routes.
+- **`GET /feeder/dispense/pending`**, **`PATCH /feeder/dispense/{id}`**, **`GET /feeder/dispense/relay/pending`**, **`PATCH /feeder/dispense/{id}/relay`**, **`POST /feeder/classify`**, **`POST /feeder/visits`**: Feeder host routes (proof claim vs relay claim are separate).
 
 ### S3 Organization
 
@@ -311,9 +311,10 @@ The system provides secure image upload capabilities through pre-signed S3 URLs:
 
 ## Feeder recorder
 
-The feeder host records a fixed 12-second proof from the public dispense request, and records motion visits separately. The relay is not part of this recorder. Public dispense cooldown is 10 minutes (fail closed). `POST /feeder/dispense` is a public unauthenticated write (rate-limited) and stays under human review for prod exposure.
+The feeder host records a fixed 12-second proof from the public dispense request, and records motion visits separately. The GPIO relay runs on a separate Pi (`pi/feeder-relay.py`) and uses its own claim lane so it does not steal the proof. Public dispense cooldown is 10 minutes (fail closed). `POST /feeder/dispense` is a public unauthenticated write (rate-limited) and stays under human review for prod exposure.
 
 - **Proof**: `POST /feeder/dispense` creates a request. The host claims `GET /feeder/dispense/pending`, uploads an mp4, then `PATCH /feeder/dispense/{id}` to `ready` or `failed`.
+- **Relay**: The Pi claims `GET /feeder/dispense/relay/pending`, double-pulses GPIO, then `PATCH /feeder/dispense/{id}/relay`. Apply `scripts/db-seed/feeder-relay.sql` first. Deploy with `./scripts/deploy-feeder-relay-host.sh`.
 - **Visits**: Default host config publishes each motion visit (`FEEDER_REQUIRE_ANIMAL=false`). Set `FEEDER_REQUIRE_ANIMAL=true` to classify via `POST /feeder/classify` and drop empty frames before `POST /feeder/visits`.
 - **Playback**: `GET /feeder/feeds` returns proof-first feed sections (plus `ungroupedVisits`). `GET /feeder/status` exposes cooldown for the public button. `GET /feeder/dispense/{id}` and `GET /feeder/clips` still return short-lived URLs while objects are inside the 30-day feeder lifecycle.
 

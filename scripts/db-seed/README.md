@@ -18,6 +18,7 @@ scripts/db-seed/
 │   ├── base-seeder.ts
 │   └── index.ts
 ├── feeder-video.sql         # Hand-applied feeder tables (not run by Nest)
+├── feeder-relay.sql         # Hand-applied relayClaimedAt / relayFiredAt columns
 ├── drop-photo-pipeline.sql  # Hand-applied drop of leftover photo tables
 ├── seeder.ts                # Main orchestrator class
 ├── seed.ts                  # CLI script for seeding

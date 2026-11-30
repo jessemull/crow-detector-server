@@ -8,7 +8,9 @@ import { FeederVisitService } from './services/feeder-visit.service';
 describe('FeederHostController', () => {
   const dispenseRequestService = {
     claimNext: jest.fn(),
+    claimNextRelay: jest.fn(),
     complete: jest.fn(),
+    completeRelay: jest.fn(),
   };
   const feederVisitService = {
     create: jest.fn(),
@@ -41,6 +43,21 @@ describe('FeederHostController', () => {
     });
   });
 
+  it('claims relay work for the feeder host', async () => {
+    dispenseRequestService.claimNextRelay.mockResolvedValue({ id: 'req-2' });
+    await expect(controller.claimRelayPending(feeder)).resolves.toEqual({
+      request: { id: 'req-2' },
+    });
+    expect(dispenseRequestService.claimNext).not.toHaveBeenCalled();
+  });
+
+  it('rejects relay claims from non-feeder hosts', async () => {
+    await expect(
+      controller.claimRelayPending({ deviceId: 'pi-porch' } as any),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(dispenseRequestService.claimNextRelay).not.toHaveBeenCalled();
+  });
+
   it('completes a dispense', async () => {
     dispenseRequestService.complete.mockResolvedValue({
       id: 'req-1',
@@ -54,6 +71,19 @@ describe('FeederHostController', () => {
         feeder,
       ),
     ).resolves.toEqual({ id: 'req-1', status: DispenseStatus.READY });
+  });
+
+  it('acks a relay pulse', async () => {
+    const relayFiredAt = new Date('2026-11-29T20:00:00.000Z');
+    dispenseRequestService.completeRelay.mockResolvedValue({
+      id: 'req-1',
+      relayFiredAt,
+    });
+
+    await expect(controller.completeRelay('req-1', feeder)).resolves.toEqual({
+      id: 'req-1',
+      relayFiredAt: relayFiredAt.toISOString(),
+    });
   });
 
   it('rejects an empty classification frame', async () => {

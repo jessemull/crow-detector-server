@@ -1,0 +1,25 @@
+[Unit]
+Description=Critter Canteen feeder GPIO relay poller
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Paths match the relay Pi (critter-canteen-feeder / juzo-inui): clone under
+# ~/Development, secrets in ~/feeder-relay.env. If you reinstall on another
+# account, edit User/Group/WorkingDirectory/EnvironmentFile/ExecStart.
+# Do not set ProtectSystem=strict here — gpiozero needs /dev/gpiomem.
+User=juzo-inui
+Group=juzo-inui
+WorkingDirectory=/home/juzo-inui/Development/crow-detector-server
+EnvironmentFile=-/home/juzo-inui/feeder-relay.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /home/juzo-inui/Development/crow-detector-server/pi/feeder-relay.py
+Restart=on-failure
+RestartSec=10
+# feeder-relay.env holds the API base URL and device key path. Keep that file mode 600.
+# Pending PATCH acks live in ~/.feeder-relay-pending-acks (created by the poller).
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

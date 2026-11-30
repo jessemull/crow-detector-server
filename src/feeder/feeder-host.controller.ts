@@ -44,6 +44,15 @@ export class FeederHostController {
     return { request: claimed };
   }
 
+  @Get('dispense/relay/pending')
+  async claimRelayPending(
+    @Req() request: DeviceRequest,
+  ): Promise<{ request: DispenseRequest | null }> {
+    this.assertFeeder(request);
+    const claimed = await this.dispenseRequestService.claimNextRelay();
+    return { request: claimed };
+  }
+
   @Patch('dispense/:id')
   async completeDispense(
     @Param('id', ParseUUIDPipe) id: string,
@@ -57,6 +66,21 @@ export class FeederHostController {
       body.proofKey,
     );
     return { id: updated.id, status: updated.status };
+  }
+
+  @Patch('dispense/:id/relay')
+  async completeRelay(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() request: DeviceRequest,
+  ): Promise<{ id: string; relayFiredAt: string }> {
+    this.assertFeeder(request);
+    const updated = await this.dispenseRequestService.completeRelay(id);
+    // completeRelay only returns after writing relayFiredAt.
+    const relayFiredAt = updated.relayFiredAt as Date;
+    return {
+      id: updated.id,
+      relayFiredAt: relayFiredAt.toISOString(),
+    };
   }
 
   @Post('classify')

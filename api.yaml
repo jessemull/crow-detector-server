@@ -225,7 +225,8 @@ paths:
       description: |
         Feeder host only. Claims the oldest requested row, or a recording row
         abandoned for more than five minutes. Returns `{ "request": null }` when
-        nothing is waiting.
+        nothing is waiting. Does not claim relay motor work — use
+        GET /feeder/dispense/relay/pending for the GPIO Pi.
       tags:
         - Feeder
       security:
@@ -246,6 +247,80 @@ paths:
           description: Unauthorized
         '403':
           description: Caller is not the feeder host
+
+  /feeder/dispense/relay/pending:
+    get:
+      summary: Claim the next dispense for the GPIO relay
+      description: |
+        Feeder host only (`pi-feeder`). Claims motor work for the oldest unfired
+        dispense created in the last five minutes without changing proof status.
+        Reclaims abandoned relay claims older than five minutes. Apply
+        scripts/db-seed/feeder-relay.sql before serving this route. Returns
+        `{ "request": null }` when nothing is waiting.
+      tags:
+        - Feeder
+      security:
+        - ECDSA: []
+      responses:
+        '200':
+          description: Relay claim result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request:
+                    nullable: true
+                    allOf:
+                      - $ref: '#/components/schemas/DispenseRequest'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Caller is not the feeder host
+
+  /feeder/dispense/{id}/relay:
+    patch:
+      summary: Ack a relay GPIO pulse
+      description: |
+        Feeder host only. Marks relayFiredAt after the Pi pulses the motor.
+        The row must already be relay-claimed, not yet fired, and still inside
+        the five-minute relay eligibility window from createdAt.
+      tags:
+        - Feeder
+      security:
+        - ECDSA: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Relay fired
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - id
+                  - relayFiredAt
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  relayFiredAt:
+                    type: string
+                    format: date-time
+        '400':
+          description: Not claimed, already fired, or cannot complete
+        '401':
+          description: Unauthorized
+        '403':
+          description: Caller is not the feeder host
+        '404':
+          description: Dispense request not found
 
   /feeder/feeds:
     get:
@@ -454,6 +529,16 @@ components:
         expiresAt:
           type: string
           format: date-time
+        relayClaimedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Set when the relay Pi claims motor work
+        relayFiredAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Set when the relay Pi finishes the GPIO pulse
         createdAt:
           type: string
           format: date-time

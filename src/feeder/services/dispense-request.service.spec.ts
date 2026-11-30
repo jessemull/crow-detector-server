@@ -50,11 +50,19 @@ describe('DispenseRequestService', () => {
     transaction: (work) => work(manager),
   };
   const repositoryUpdate = jest.fn();
+  const repositoryUpdateBuilder = {
+    update: jest.fn().mockReturnThis(),
+    set: jest.fn().mockReturnThis(),
+    where: jest.fn().mockReturnThis(),
+    andWhere: jest.fn().mockReturnThis(),
+    execute: jest.fn(),
+  };
   const repository = {
     findOne,
     find,
     save,
     update: repositoryUpdate,
+    createQueryBuilder: jest.fn(() => repositoryUpdateBuilder),
     manager,
   } as unknown as Repository<DispenseRequest>;
 
@@ -68,6 +76,16 @@ describe('DispenseRequestService', () => {
     queryBuilder.where.mockReturnThis();
     queryBuilder.andWhere.mockReturnThis();
     queryBuilder.orderBy.mockReturnThis();
+    repositoryUpdateBuilder.update.mockReturnThis();
+    repositoryUpdateBuilder.set.mockReturnThis();
+    repositoryUpdateBuilder.where.mockReturnThis();
+    repositoryUpdateBuilder.andWhere.mockReturnThis();
+    (manager.createQueryBuilder as jest.Mock).mockImplementation(
+      () => queryBuilder,
+    );
+    (repository.createQueryBuilder as jest.Mock).mockImplementation(
+      () => repositoryUpdateBuilder,
+    );
   });
 
   it('rejects a second request inside the cooldown', async () => {
@@ -329,5 +347,162 @@ describe('DispenseRequestService', () => {
       ),
     ).rejects.toThrow('Proof key must be a feeder mp4');
     expect(repositoryUpdate).not.toHaveBeenCalled();
+  });
+
+  it('claims relay work without changing proof status', async () => {
+    rows.push({
+      id: 'req-1',
+      status: DispenseStatus.REQUESTED,
+      relayFiredAt: null,
+      relayClaimedAt: null,
+    } as DispenseRequest);
+    const execute = jest.fn().mockResolvedValue({ affected: 1 });
+    const updateBuilder = {
+      update: jest.fn().mockReturnThis(),
+      set: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      execute,
+    };
+    (manager.createQueryBuilder as jest.Mock)
+      .mockReturnValueOnce(queryBuilder)
+      .mockReturnValueOnce(updateBuilder);
+
+    const result = await service.claimNextRelay();
+
+    expect(result?.id).toBe('req-1');
+    expect(result?.status).toBe(DispenseStatus.REQUESTED);
+    expect(result?.relayClaimedAt).toBeInstanceOf(Date);
+    expect(queryBuilder.setLock).toHaveBeenCalledWith('pessimistic_write');
+    expect(queryBuilder.setOnLocked).toHaveBeenCalledWith('skip_locked');
+    expect(queryBuilder.where).toHaveBeenCalledWith(
+      'request.relayFiredAt IS NULL',
+    );
+    expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+      'request.createdAt > :createdAfter',
+      expect.objectContaining({ createdAfter: expect.any(Date) }),
+    );
+    expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+      '(request.relayClaimedAt IS NULL OR request.relayClaimedAt < :staleBefore)',
+      expect.objectContaining({ staleBefore: expect.any(Date) }),
+    );
+    expect(execute).toHaveBeenCalled();
+  });
+
+  it('reclaims a stale relay claim that never fired', async () => {
+    rows.push({
+      id: 'stale-relay',
+      status: DispenseStatus.RECORDING,
+      relayFiredAt: null,
+      relayClaimedAt: new Date(Date.now() - 10 * 60 * 1000),
+    } as DispenseRequest);
+    const execute = jest.fn().mockResolvedValue({ affected: 1 });
+    const updateBuilder = {
+      update: jest.fn().mockReturnThis(),
+      set: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      execute,
+    };
+    (manager.createQueryBuilder as jest.Mock)
+      .mockReturnValueOnce(queryBuilder)
+      .mockReturnValueOnce(updateBuilder);
+
+    const result = await service.claimNextRelay();
+
+    expect(result?.id).toBe('stale-relay');
+    expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+      '(request.relayClaimedAt IS NULL OR request.relayClaimedAt < :staleBefore)',
+      expect.objectContaining({ staleBefore: expect.any(Date) }),
+    );
+  });
+
+  it('returns null when no relay work is waiting', async () => {
+    rows.push(null);
+    await expect(service.claimNextRelay()).resolves.toBeNull();
+  });
+
+  it('returns null when a concurrent relay fire beats the claim write', async () => {
+    rows.push({
+      id: 'req-1',
+      status: DispenseStatus.READY,
+      relayFiredAt: null,
+    } as DispenseRequest);
+    const execute = jest.fn().mockResolvedValue({ affected: 0 });
+    const updateBuilder = {
+      update: jest.fn().mockReturnThis(),
+      set: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      execute,
+    };
+    (manager.createQueryBuilder as jest.Mock)
+      .mockReturnValueOnce(queryBuilder)
+      .mockReturnValueOnce(updateBuilder);
+
+    await expect(service.claimNextRelay()).resolves.toBeNull();
+  });
+
+  it('acks a claimed relay pulse', async () => {
+    const firedAt = new Date('2026-11-29T20:00:00.000Z');
+    repositoryUpdateBuilder.execute.mockResolvedValue({ affected: 1 });
+    findOne.mockResolvedValue({
+      id: 'req-1',
+      status: DispenseStatus.RECORDING,
+      relayClaimedAt: new Date('2026-11-29T19:59:00.000Z'),
+      relayFiredAt: firedAt,
+    });
+
+    const result = await service.completeRelay('req-1');
+
+    expect(result.relayFiredAt).toEqual(firedAt);
+    expect(repositoryUpdateBuilder.execute).toHaveBeenCalled();
+  });
+
+  it('rejects relay ack when the row was never claimed', async () => {
+    repositoryUpdateBuilder.execute.mockResolvedValue({ affected: 0 });
+    findOne.mockResolvedValue({
+      id: 'req-1',
+      status: DispenseStatus.REQUESTED,
+      relayClaimedAt: null,
+      relayFiredAt: null,
+    });
+
+    await expect(service.completeRelay('req-1')).rejects.toThrow(
+      'Dispense relay was not claimed',
+    );
+  });
+
+  it('rejects relay ack when already fired', async () => {
+    repositoryUpdateBuilder.execute.mockResolvedValue({ affected: 0 });
+    findOne.mockResolvedValue({
+      id: 'req-1',
+      status: DispenseStatus.READY,
+      relayClaimedAt: new Date(),
+      relayFiredAt: new Date(),
+    });
+
+    await expect(service.completeRelay('req-1')).rejects.toThrow(
+      'Relay already fired for this dispense',
+    );
+  });
+
+  it('rejects relay ack after the eligibility window expires', async () => {
+    repositoryUpdateBuilder.execute.mockResolvedValue({ affected: 0 });
+    findOne.mockResolvedValue({
+      id: 'req-1',
+      status: DispenseStatus.READY,
+      relayClaimedAt: new Date(),
+      relayFiredAt: null,
+      createdAt: new Date(Date.now() - 10 * 60 * 1000),
+    });
+
+    await expect(service.completeRelay('req-1')).rejects.toThrow(
+      'Dispense relay eligibility window expired',
+    );
+    expect(repositoryUpdateBuilder.andWhere).toHaveBeenCalledWith(
+      'createdAt > :createdAfter',
+      expect.objectContaining({ createdAfter: expect.any(Date) }),
+    );
   });
 });
