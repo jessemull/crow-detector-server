@@ -373,10 +373,48 @@ describe('DispenseRequestService', () => {
     expect(result?.id).toBe('req-1');
     expect(result?.status).toBe(DispenseStatus.REQUESTED);
     expect(result?.relayClaimedAt).toBeInstanceOf(Date);
+    expect(queryBuilder.setLock).toHaveBeenCalledWith('pessimistic_write');
+    expect(queryBuilder.setOnLocked).toHaveBeenCalledWith('skip_locked');
     expect(queryBuilder.where).toHaveBeenCalledWith(
       'request.relayFiredAt IS NULL',
     );
+    expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+      'request.createdAt > :createdAfter',
+      expect.objectContaining({ createdAfter: expect.any(Date) }),
+    );
+    expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+      '(request.relayClaimedAt IS NULL OR request.relayClaimedAt < :staleBefore)',
+      expect.objectContaining({ staleBefore: expect.any(Date) }),
+    );
     expect(execute).toHaveBeenCalled();
+  });
+
+  it('reclaims a stale relay claim that never fired', async () => {
+    rows.push({
+      id: 'stale-relay',
+      status: DispenseStatus.RECORDING,
+      relayFiredAt: null,
+      relayClaimedAt: new Date(Date.now() - 10 * 60 * 1000),
+    } as DispenseRequest);
+    const execute = jest.fn().mockResolvedValue({ affected: 1 });
+    const updateBuilder = {
+      update: jest.fn().mockReturnThis(),
+      set: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      execute,
+    };
+    (manager.createQueryBuilder as jest.Mock)
+      .mockReturnValueOnce(queryBuilder)
+      .mockReturnValueOnce(updateBuilder);
+
+    const result = await service.claimNextRelay();
+
+    expect(result?.id).toBe('stale-relay');
+    expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+      '(request.relayClaimedAt IS NULL OR request.relayClaimedAt < :staleBefore)',
+      expect.objectContaining({ staleBefore: expect.any(Date) }),
+    );
   });
 
   it('returns null when no relay work is waiting', async () => {
@@ -446,6 +484,25 @@ describe('DispenseRequestService', () => {
 
     await expect(service.completeRelay('req-1')).rejects.toThrow(
       'Relay already fired for this dispense',
+    );
+  });
+
+  it('rejects relay ack after the eligibility window expires', async () => {
+    repositoryUpdateBuilder.execute.mockResolvedValue({ affected: 0 });
+    findOne.mockResolvedValue({
+      id: 'req-1',
+      status: DispenseStatus.READY,
+      relayClaimedAt: new Date(),
+      relayFiredAt: null,
+      createdAt: new Date(Date.now() - 10 * 60 * 1000),
+    });
+
+    await expect(service.completeRelay('req-1')).rejects.toThrow(
+      'Dispense relay eligibility window expired',
+    );
+    expect(repositoryUpdateBuilder.andWhere).toHaveBeenCalledWith(
+      'createdAt > :createdAfter',
+      expect.objectContaining({ createdAfter: expect.any(Date) }),
     );
   });
 });

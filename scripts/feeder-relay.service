@@ -18,6 +18,7 @@ ExecStart=/usr/bin/python3 /home/juzo-inui/Development/crow-detector-server/pi/f
 Restart=on-failure
 RestartSec=10
 # feeder-relay.env holds the API base URL and device key path. Keep that file mode 600.
+# Pending PATCH acks live in ~/.feeder-relay-pending-acks (created by the poller).
 NoNewPrivileges=true
 
 [Install]

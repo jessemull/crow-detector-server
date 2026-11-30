@@ -137,7 +137,7 @@ Feeder GPIO relay (relay Pi, not the LAN video host) — see `docs/DEVICES.md` a
 | `FEEDER_RELAY_PULSE_SECONDS` | Seconds each pulse holds the relay closed     | No       | `0.3`                          |
 | `FEEDER_RELAY_GAP_SECONDS`   | Seconds between the wake pulse and feed pulse | No       | `1.0`                          |
 
-Host secrets live in `~/feeder-relay.env` (`chmod 600`). Unit: `scripts/feeder-relay.service` (`./scripts/deploy-feeder-relay-host.sh`).
+Host secrets live in `~/feeder-relay.env` (`chmod 600`). Unit: `scripts/feeder-relay.service` (`./scripts/deploy-feeder-relay-host.sh`). After each GPIO pulse the poller writes `~/.feeder-relay-pending-acks/<dispense-id>` until the PATCH ack succeeds, so a reclaim cannot double-pulse.
 
 | Variable                | Description                                                 | Default                              |
 | ----------------------- | ----------------------------------------------------------- | ------------------------------------ |

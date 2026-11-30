@@ -36,6 +36,8 @@ Devices authenticate with headers:
 
 Public keys are loaded from env (`PI_USER_PUBLIC_KEY`, `PI_FEEDER_PUBLIC_KEY`, `PI_PORCH_PUBLIC_KEY`), typically base64-encoded PEM from Secrets Manager in ECS.
 
+The feeder **video** LAN host and the feeder **relay** Pi both sign as `pi-feeder` with the same keypair. Nest host routes only check that device id, so a compromised relay host can call proof claim, classify, and visits — not only the relay claim lane. Keep the private key mode-restricted on both machines; do not share it beyond those two hosts (`docs/DEVICES.md`).
+
 ### Development bypass
 
 When **both** are true:

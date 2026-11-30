@@ -254,7 +254,7 @@ paths:
       description: |
         Feeder host only (`pi-feeder`). Claims motor work for the oldest unfired
         dispense created in the last five minutes without changing proof status.
-        Reclaims abandoned relay claims older than sixty seconds. Apply
+        Reclaims abandoned relay claims older than five minutes. Apply
         scripts/db-seed/feeder-relay.sql before serving this route. Returns
         `{ "request": null }` when nothing is waiting.
       tags:
@@ -283,7 +283,8 @@ paths:
       summary: Ack a relay GPIO pulse
       description: |
         Feeder host only. Marks relayFiredAt after the Pi pulses the motor.
-        The row must already be relay-claimed and not yet fired.
+        The row must already be relay-claimed, not yet fired, and still inside
+        the five-minute relay eligibility window from createdAt.
       tags:
         - Feeder
       security:

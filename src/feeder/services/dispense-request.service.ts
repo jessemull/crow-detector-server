@@ -24,11 +24,19 @@ export const DISPENSE_COOLDOWN_MS = 10 * 60 * 1000;
 /** A proof is about 12s plus the upload. Older recording rows were abandoned. */
 export const STUCK_RECORDING_MS = 5 * 60 * 1000;
 
-/** Relay may still fire after the proof finishes; match the public cooldown window. */
+/**
+ * How long after create the GPIO Pi may still claim motor work.
+ * Shorter than the 10-minute public cooldown so a late reclaim cannot span
+ * into the next Feed press window; documented as five minutes in api.yaml.
+ */
 export const RELAY_ELIGIBLE_MS = 5 * 60 * 1000;
 
-/** Abandoned relay claims (GPIO crash) can be reclaimed after this. */
-export const STUCK_RELAY_CLAIM_MS = 60 * 1000;
+/**
+ * Abandoned relay claims (GPIO crash before pulse) can be reclaimed after this.
+ * Longer than the Pi ack retry window so a successful pulse with a flaky PATCH
+ * is more likely to ack via pending-ack files than be reclaimed for a re-pulse.
+ */
+export const STUCK_RELAY_CLAIM_MS = 5 * 60 * 1000;
 
 /** S3 object keys are limited to 1024 bytes. */
 export const FEEDER_OBJECT_KEY_MAX_LENGTH = 1024;
@@ -268,6 +276,7 @@ export class DispenseRequestService {
 
   async completeRelay(id: string): Promise<DispenseRequest> {
     const firedAt = new Date();
+    const createdAfter = new Date(Date.now() - RELAY_ELIGIBLE_MS);
     const updated = await this.dispenseRepository
       .createQueryBuilder()
       .update(DispenseRequest)
@@ -275,6 +284,7 @@ export class DispenseRequestService {
       .where('id = :id', { id })
       .andWhere('relayFiredAt IS NULL')
       .andWhere('relayClaimedAt IS NOT NULL')
+      .andWhere('createdAt > :createdAfter', { createdAfter })
       .execute();
 
     if (!updated.affected) {
@@ -284,6 +294,11 @@ export class DispenseRequestService {
       }
       if (!existing.relayClaimedAt) {
         throw new BadRequestException('Dispense relay was not claimed');
+      }
+      if (existing.createdAt.getTime() <= createdAfter.getTime()) {
+        throw new BadRequestException(
+          'Dispense relay eligibility window expired',
+        );
       }
       throw new BadRequestException('Dispense relay cannot be completed');
     }
