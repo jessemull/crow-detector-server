@@ -24,6 +24,12 @@ export const DISPENSE_COOLDOWN_MS = 10 * 60 * 1000;
 /** A proof is about 12s plus the upload. Older recording rows were abandoned. */
 export const STUCK_RECORDING_MS = 5 * 60 * 1000;
 
+/** Relay may still fire after the proof finishes; match the public cooldown window. */
+export const RELAY_ELIGIBLE_MS = 5 * 60 * 1000;
+
+/** Abandoned relay claims (GPIO crash) can be reclaimed after this. */
+export const STUCK_RELAY_CLAIM_MS = 60 * 1000;
+
 /** S3 object keys are limited to 1024 bytes. */
 export const FEEDER_OBJECT_KEY_MAX_LENGTH = 1024;
 
@@ -214,6 +220,72 @@ export class DispenseRequestService {
     if (!updated.affected) {
       await this.findById(id);
       throw new BadRequestException('Dispense request is not recording');
+    }
+    return this.findById(id);
+  }
+
+  /**
+   * Claim the next dispense for the GPIO relay without touching proof status.
+   * Eligible while unfired and created inside RELAY_ELIGIBLE_MS (any status).
+   */
+  async claimNextRelay(): Promise<DispenseRequest | null> {
+    return this.dispenseRepository.manager.transaction(async (manager) => {
+      const createdAfter = new Date(Date.now() - RELAY_ELIGIBLE_MS);
+      const staleBefore = new Date(Date.now() - STUCK_RELAY_CLAIM_MS);
+      const query = manager
+        .createQueryBuilder(DispenseRequest, 'request')
+        .setLock('pessimistic_write')
+        .setOnLocked('skip_locked')
+        .where('request.relayFiredAt IS NULL')
+        .andWhere('request.createdAt > :createdAfter', { createdAfter })
+        .andWhere(
+          '(request.relayClaimedAt IS NULL OR request.relayClaimedAt < :staleBefore)',
+          { staleBefore },
+        )
+        .orderBy('request.createdAt', 'ASC');
+
+      const next = await query.getOne();
+      if (!next) {
+        return null;
+      }
+
+      const claimedAt = new Date();
+      const updated = await manager
+        .createQueryBuilder()
+        .update(DispenseRequest)
+        .set({ relayClaimedAt: claimedAt, updatedAt: claimedAt })
+        .where('id = :id', { id: next.id })
+        .andWhere('relayFiredAt IS NULL')
+        .execute();
+      if (!updated.affected) {
+        return null;
+      }
+
+      next.relayClaimedAt = claimedAt;
+      return next;
+    });
+  }
+
+  async completeRelay(id: string): Promise<DispenseRequest> {
+    const firedAt = new Date();
+    const updated = await this.dispenseRepository
+      .createQueryBuilder()
+      .update(DispenseRequest)
+      .set({ relayFiredAt: firedAt, updatedAt: firedAt })
+      .where('id = :id', { id })
+      .andWhere('relayFiredAt IS NULL')
+      .andWhere('relayClaimedAt IS NOT NULL')
+      .execute();
+
+    if (!updated.affected) {
+      const existing = await this.findById(id);
+      if (existing.relayFiredAt) {
+        throw new BadRequestException('Relay already fired for this dispense');
+      }
+      if (!existing.relayClaimedAt) {
+        throw new BadRequestException('Dispense relay was not claimed');
+      }
+      throw new BadRequestException('Dispense relay cannot be completed');
     }
     return this.findById(id);
   }

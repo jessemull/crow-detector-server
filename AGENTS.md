@@ -87,8 +87,9 @@ Prefer `make` targets. Run **`make`** or **`make help`** for a compact list.
 | `./scripts/deploy-porch-host.sh`                    | LAN host: SSH `git pull` + restart `porch-recorder` (`DEPLOY_HOST=juzu-inui`; repo default `~/Development/crow-detector-server`) |
 | `./scripts/deploy-feeder-host.sh`                   | LAN host: SSH `git pull` + restart `feeder-recorder` (same clone; `FEEDER_GIT_REF` defaults to the current branch)               |
 | `./scripts/deploy-feeder-visits-host.sh`            | LAN host: SSH `git pull` + restart `feeder-visits` (`pi/feeder-recorder.py --visits`)                                            |
+| `./scripts/deploy-feeder-relay-host.sh`             | Relay Pi: SSH `git pull` + restart `feeder-relay` (`DEPLOY_HOST=critter-canteen-feeder`; `pi/feeder-relay.py`)                   |
 | `python3 pi/record-on-motion.py --once`             | One RTSP clip + upload (host bring-up)                                                                                           |
-| `python3 -m unittest discover -s pi -p 'test_*.py'` | Porch/feeder recorder helper unit tests                                                                                          |
+| `python3 -m unittest discover -s pi -p 'test_*.py'` | Porch/feeder recorder and relay helper unit tests                                                                                |
 
 ---
 

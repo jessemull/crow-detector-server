@@ -28,6 +28,14 @@ export class DispenseRequest {
   @Column({ nullable: true })
   proofKey?: string;
 
+  /** Set when the relay Pi claims motor work. Independent of proof status. */
+  @Column({ type: 'timestamptz', nullable: true })
+  relayClaimedAt?: Date | null;
+
+  /** Set when the relay Pi finishes the GPIO pulse. */
+  @Column({ type: 'timestamptz', nullable: true })
+  relayFiredAt?: Date | null;
+
   @CreateDateColumn()
   createdAt!: Date;
 

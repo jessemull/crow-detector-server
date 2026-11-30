@@ -59,7 +59,7 @@ Shared networking (VPC, subnets, security groups) comes from the **`aws-infra-*`
 | `common`    | Logger, shared types                                      |
 | `config`    | Typed environment configuration                           |
 
-Capture hardware and the LAN uploader plan are in **`docs/DEVICES.md`**. Reference recorders: `pi/record-on-motion.py` (porch) and `pi/feeder-recorder.py` (feeder proofs + `--visits`). Deploy with `scripts/deploy-porch-host.sh`, `scripts/deploy-feeder-host.sh`, and `scripts/deploy-feeder-visits-host.sh`.
+Capture hardware and the LAN uploader plan are in **`docs/DEVICES.md`**. Reference recorders: `pi/record-on-motion.py` (porch), `pi/feeder-recorder.py` (feeder proofs + `--visits`), and `pi/feeder-relay.py` (GPIO relay on a separate Pi). Deploy with `scripts/deploy-porch-host.sh`, `scripts/deploy-feeder-host.sh`, `scripts/deploy-feeder-visits-host.sh`, and `scripts/deploy-feeder-relay-host.sh`.
 
 Merge-to-main deploys the **ECS task** stack only. The 30-day `porch/` and `feeder/` lifecycle rules live in `cloudformation/crow-detector-s3.yaml` and must be applied with a one-shot deploy of the S3 stack after that template changes (it is not part of `merge.yml`).
 

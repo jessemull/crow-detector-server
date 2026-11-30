@@ -127,7 +127,28 @@ Example: `DEPLOY_HOST=juzu-inui FEEDER_GIT_REF=feat/feeder-video ./scripts/deplo
 
 Example: `DEPLOY_HOST=juzu-inui FEEDER_GIT_REF=feat/feeder-video ./scripts/deploy-feeder-visits-host.sh`
 
-The outdoor porch and feeder paths are **LAN host + RTSP**, not Pi CSI/PIR. Drop leftover photo tables with `scripts/db-seed/drop-photo-pipeline.sql` (hand-applied).
+Feeder GPIO relay (relay Pi, not the LAN video host) — see `docs/DEVICES.md` and `pi/feeder-relay.env.example`. Signs as `pi-feeder`. Apply `scripts/db-seed/feeder-relay.sql` before the relay routes are used.
+
+| Variable                     | Description                                   | Required | Default                        |
+| ---------------------------- | --------------------------------------------- | -------- | ------------------------------ |
+| `FEEDER_API_BASE_URL`        | API base for relay claim/ack                  | Yes      | - (bring-up: api-dev)          |
+| `PI_FEEDER_PRIVATE_KEY_PATH` | Path to the feeder private key on the Pi      | No       | `~/keys/pi-feeder-private.pem` |
+| `FEEDER_RELAY_GPIO_PIN`      | BCM pin for relay IN1 (active-low)            | No       | `17`                           |
+| `FEEDER_RELAY_PULSE_SECONDS` | Seconds each pulse holds the relay closed     | No       | `0.3`                          |
+| `FEEDER_RELAY_GAP_SECONDS`   | Seconds between the wake pulse and feed pulse | No       | `1.0`                          |
+
+Host secrets live in `~/feeder-relay.env` (`chmod 600`). Unit: `scripts/feeder-relay.service` (`./scripts/deploy-feeder-relay-host.sh`).
+
+| Variable                | Description                                                 | Default                              |
+| ----------------------- | ----------------------------------------------------------- | ------------------------------------ |
+| `DEPLOY_HOST`           | SSH target (`critter-canteen-feeder`)                       | required                             |
+| `FEEDER_RELAY_REPO_DIR` | Clone path **on the Pi** (quote `~` so it expands remotely) | `~/Development/crow-detector-server` |
+| `FEEDER_RELAY_SERVICE`  | systemd unit (`deploy-feeder-relay-host.sh`)                | `feeder-relay`                       |
+| `FEEDER_GIT_REF`        | Branch to fast-forward on the Pi                            | current local branch                 |
+
+Example: `DEPLOY_HOST=critter-canteen-feeder FEEDER_GIT_REF=main ./scripts/deploy-feeder-relay-host.sh`
+
+The outdoor porch and feeder paths are **LAN host + RTSP**, not Pi CSI/PIR. The relay Pi is GPIO-only. Drop leftover photo tables with `scripts/db-seed/drop-photo-pipeline.sql` (hand-applied).
 
 ---
 
