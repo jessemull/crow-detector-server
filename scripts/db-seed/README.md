@@ -19,6 +19,8 @@ scripts/db-seed/
 │   └── index.ts
 ├── feeder-video.sql         # Hand-applied feeder tables (not run by Nest)
 ├── feeder-relay.sql         # Hand-applied relayClaimedAt / relayFiredAt columns
+├── porch-clip-count.sql     # Hand-applied porch visit total tables
+├── seed-porch-clip-count.ts # One-time S3 → porch_clip_total seed
 ├── drop-photo-pipeline.sql  # Hand-applied drop of leftover photo tables
 ├── seeder.ts                # Main orchestrator class
 ├── seed.ts                  # CLI script for seeding
@@ -64,9 +66,12 @@ npm run db:reset
 
 # Check the connection
 npm run db:test
+
+# Apply scripts/db-seed/porch-clip-count.sql by hand, then seed the total from S3
+S3_BUCKET_NAME=crow-detector-images-prod npm run db:seed-porch-count
 ```
 
-The scripts live under `scripts/db-seed/`. `npm run db:synchronize` is local-only and does not run as part of seed.
+The scripts live under `scripts/db-seed/`. `npm run db:synchronize` is local-only and does not run as part of seed. `db:seed-porch-count` is a no-op when `porch_clip_total` already has a row.
 
 ## Seeding Process
 

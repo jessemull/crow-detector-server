@@ -15,6 +15,7 @@
     "coverage:open": "open ./coverage/lcov-report/index.html",
     "db:reset": "ts-node -r tsconfig-paths/register scripts/db-seed/reset.ts",
     "db:seed": "ts-node -r tsconfig-paths/register scripts/db-seed/seed.ts",
+    "db:seed-porch-count": "ts-node -r tsconfig-paths/register scripts/db-seed/seed-porch-clip-count.ts",
     "db:synchronize": "ts-node -r tsconfig-paths/register scripts/db-seed/synchronize.ts",
     "db:test": "ts-node -r tsconfig-paths/register scripts/db-seed/test-connection.ts",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",

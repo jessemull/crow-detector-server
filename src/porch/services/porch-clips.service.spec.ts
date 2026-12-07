@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { PorchClipCountService } from './porch-clip-count.service';
 import { PorchClipsService } from './porch-clips.service';
 
 jest.mock('@aws-sdk/client-s3');
@@ -16,9 +17,11 @@ const mockGetSignedUrl = getSignedUrl as jest.MockedFunction<
 describe('PorchClipsService', () => {
   let service: PorchClipsService;
   let sendMock: jest.Mock;
+  const getTotal = jest.fn();
 
   beforeEach(async () => {
     sendMock = jest.fn();
+    getTotal.mockResolvedValue(7);
     mockS3Client.mockImplementation(
       () =>
         ({
@@ -46,6 +49,10 @@ describe('PorchClipsService', () => {
             }),
           },
         },
+        {
+          provide: PorchClipCountService,
+          useValue: { getTotal },
+        },
       ],
     }).compile();
 
@@ -56,7 +63,7 @@ describe('PorchClipsService', () => {
     jest.clearAllMocks();
   });
 
-  it('lists mp4 clips with short-lived playback urls', async () => {
+  it('lists mp4 clips with short-lived playback urls and the stored total', async () => {
     sendMock.mockResolvedValue({
       Contents: [
         {
@@ -75,13 +82,14 @@ describe('PorchClipsService', () => {
       IsTruncated: false,
     });
 
-    const clips = await service.listClips();
+    const response = await service.listClips();
 
-    expect(clips).toHaveLength(2);
-    expect(clips[0].name).toBe('newer.mp4');
-    expect(clips[0].playbackUrl).toContain('X-Amz-Signature');
-    expect(clips[0].recordedAt).toBe('2026-11-14T00:00:00.000Z');
-    expect(JSON.stringify(clips)).not.toContain('"key"');
+    expect(response.totalCount).toBe(7);
+    expect(response.clips).toHaveLength(2);
+    expect(response.clips[0].name).toBe('newer.mp4');
+    expect(response.clips[0].playbackUrl).toContain('X-Amz-Signature');
+    expect(response.clips[0].recordedAt).toBe('2026-11-14T00:00:00.000Z');
+    expect(JSON.stringify(response.clips)).not.toContain('"key"');
   });
 
   it('keeps only the newest window of clips while listing', async () => {
@@ -94,11 +102,12 @@ describe('PorchClipsService', () => {
       IsTruncated: false,
     });
 
-    const clips = await service.listClips();
+    const response = await service.listClips();
 
-    expect(clips).toHaveLength(50);
-    expect(clips[0].name).toBe('054.mp4');
-    expect(clips[49].name).toBe('005.mp4');
+    expect(response.clips).toHaveLength(50);
+    expect(response.clips[0].name).toBe('054.mp4');
+    expect(response.clips[49].name).toBe('005.mp4');
+    expect(response.totalCount).toBe(7);
   });
 
   it('throws when listing fails', async () => {
@@ -111,9 +120,12 @@ describe('PorchClipsService', () => {
   it('requires a bucket name', () => {
     expect(
       () =>
-        new PorchClipsService({
-          get: () => undefined,
-        } as any),
+        new PorchClipsService(
+          {
+            get: () => undefined,
+          } as any,
+          { getTotal } as any,
+        ),
     ).toThrow(/S3_BUCKET_NAME/);
   });
 });

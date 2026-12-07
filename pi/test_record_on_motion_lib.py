@@ -11,6 +11,7 @@ import time
 import unittest
 from pathlib import Path
 from unittest import mock
+from urllib.error import URLError
 
 from record_on_motion_lib import (
     ContinuousRetainPipeline,
@@ -693,7 +694,7 @@ class MotionLoopTests(unittest.TestCase):
 
 
 class UploadRetryTests(unittest.TestCase):
-    def test_retries_incomplete_read_and_bad_json(self) -> None:
+    def _load_recorder(self):
         spec = importlib.util.spec_from_file_location(
             "record_on_motion",
             Path(__file__).with_name("record-on-motion.py"),
@@ -701,6 +702,10 @@ class UploadRetryTests(unittest.TestCase):
         assert spec is not None and spec.loader is not None
         recorder = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(recorder)
+        return recorder
+
+    def test_retries_incomplete_read_and_bad_json(self) -> None:
+        recorder = self._load_recorder()
 
         path = Path("clip.mp4")
         with (
@@ -710,14 +715,55 @@ class UploadRetryTests(unittest.TestCase):
                 side_effect=[
                     http.client.IncompleteRead(partial=b""),
                     json.JSONDecodeError("bad", "doc", 0),
-                    None,
+                    "porch/clip.mp4",
                 ],
             ) as upload,
+            mock.patch.object(
+                recorder,
+                "report_recorded_with_retries",
+                return_value=True,
+            ) as report,
             mock.patch.object(recorder.time, "sleep"),
             mock.patch.object(Path, "unlink"),
         ):
             recorder.upload_and_remove(path, attempts=3)
         self.assertEqual(upload.call_count, 3)
+        report.assert_called_once_with("porch/clip.mp4", attempts=3)
+
+    def test_retries_count_report_without_reuploading(self) -> None:
+        recorder = self._load_recorder()
+
+        with (
+            mock.patch.object(
+                recorder,
+                "report_recorded",
+                side_effect=[
+                    URLError("down"),
+                    {"totalCount": 2, "recorded": True},
+                ],
+            ) as report,
+            mock.patch.object(recorder.time, "sleep") as sleep,
+        ):
+            ok = recorder.report_recorded_with_retries("porch/clip.mp4", attempts=3)
+        self.assertTrue(ok)
+        self.assertEqual(report.call_count, 2)
+        sleep.assert_called_once_with(1.0)
+
+    def test_keeps_local_clip_when_count_report_fails(self) -> None:
+        recorder = self._load_recorder()
+
+        path = Path("clip.mp4")
+        with (
+            mock.patch.object(
+                recorder, "upload_clip", return_value="porch/clip.mp4"
+            ),
+            mock.patch.object(
+                recorder, "report_recorded_with_retries", return_value=False
+            ),
+            mock.patch.object(Path, "unlink") as unlink,
+        ):
+            recorder.upload_and_remove(path, attempts=2)
+        unlink.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -99,20 +99,66 @@ paths:
   /porch/clips:
     get:
       summary: List porch clips
-      description: Public list of recent porch clips with short-lived playback URLs
+      description: |
+        Public list of the newest porch clips with short-lived playback URLs,
+        plus the stored lifetime visit total. **Breaking for crow-detector-client:**
+        the 200 body is `{ clips, totalCount }` (not a bare array). Ship the
+        client parser in the same release window. The gallery still returns at
+        most 50 clips. Apply scripts/db-seed/porch-clip-count.sql and seed the
+        total before serving totalCount in production.
       tags:
         - Porch
       responses:
         '200':
-          description: Clip list
+          description: Clip list with lifetime total
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/PorchClip'
+                $ref: '#/components/schemas/PorchClipsResponse'
         '429':
           description: Too many requests
+        '500':
+          description: Internal server error
+
+  /porch/clips/recorded:
+    post:
+      summary: Record that a porch clip landed in S3
+      description: |
+        Porch camera only (ECDSA). Increments the stored visit total once per
+        object key. Safe to retry with the same key after a successful upload.
+      tags:
+        - Porch
+      security:
+        - ECDSA: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordPorchClipDTO'
+      responses:
+        '200':
+          description: Total after the call
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - totalCount
+                  - recorded
+                properties:
+                  totalCount:
+                    type: integer
+                    minimum: 0
+                  recorded:
+                    type: boolean
+                    description: True when this key was counted for the first time
+        '400':
+          description: Bad request - invalid key
+        '401':
+          description: Unauthorized - invalid authentication
+        '403':
+          description: The authenticated device is not the porch camera
         '500':
           description: Internal server error
 
@@ -758,6 +804,33 @@ components:
         expiresAt:
           type: string
           format: date-time
+
+    PorchClipsResponse:
+      type: object
+      required:
+        - clips
+        - totalCount
+      properties:
+        clips:
+          type: array
+          items:
+            $ref: '#/components/schemas/PorchClip'
+        totalCount:
+          type: integer
+          minimum: 0
+          description: Lifetime porch visits stored in the database
+
+    RecordPorchClipDTO:
+      type: object
+      required:
+        - key
+      properties:
+        key:
+          type: string
+          description: Full S3 object key under porch/
+          example: 'porch/1731628800000-clip-20261114-210000.mp4'
+          maxLength: 1024
+          pattern: '^porch/(?!.*\\.\\.)[A-Za-z0-9._/-]+\\.mp4$'
 
     DetectedAnimal:
       type: object
