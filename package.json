@@ -45,7 +45,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
     "@aws-sdk/client-s3": "^3.1178.0",
-    "@aws-sdk/s3-request-presigner": "^3.1178.0",
+    "@aws-sdk/s3-request-presigner": "^3.1184.0",
     "@nestjs/common": "^12.6.2",
     "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.6.2",
