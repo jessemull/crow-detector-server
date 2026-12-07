@@ -67,6 +67,8 @@ Keep bare Pi camera / PIR parts for indoor experiments only.
 
 Recorder: `pi/record-on-motion.py` (ffmpeg RTSP + software motion; ECDSA `pi-porch`). Helpers/tests: `pi/record_on_motion_lib.py`, `pi/test_record_on_motion_lib.py`.
 
+Apply `scripts/db-seed/porch-clip-count.sql` on the API database, then seed the lifetime total with `S3_BUCKET_NAME=… npm run db:seed-porch-count` (no-op when the total row already exists). Merge deploys the image and does not run those scripts. After a successful upload the recorder calls `POST /porch/clips/recorded` so `GET /porch/clips` can return `totalCount` above the newest-50 gallery. **Breaking for crow-detector-client:** that route returns `{ clips, totalCount }` instead of a bare array — deploy the matching client change in the same window.
+
 **Host load note:** one long-lived ffmpeg on the **substream** (`stream2` by default) continuously remuxes short `-c copy` segments to disk **and** emits low-res gray frames. Motion is a compact patch of pixels that changed against a slow background, repeated for a few frames. A change that covers too much of the picture is a light, not an animal. One visit stays open while new motion arrives within two minutes, then the segments are joined once and uploaded. Local disk holds the open visit; AWS only gets the finished file. The feeder camera uses this same detector for animal visits.
 
 ## Feeder video bring-up

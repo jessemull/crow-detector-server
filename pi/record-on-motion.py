@@ -188,16 +188,14 @@ def sign_request(method: str, path: str, body: dict, timestamp: str) -> str:
     return base64.b64encode(result.stdout).decode("ascii")
 
 
-def request_upload_url(file_name: str, content_length: int) -> dict:
-    path = "/urls/porch"
-    body = {"fileName": file_name, "contentLength": content_length}
+def signed_api_json(method: str, path: str, body: dict, *, timeout: float = 30) -> dict:
     body_bytes = json.dumps(body, separators=(",", ":")).encode("utf-8")
     timestamp = str(int(time.time() * 1000))
-    signature = sign_request("POST", path, body, timestamp)
+    signature = sign_request(method, path, body, timestamp)
     request = urllib.request.Request(
         f"{API_BASE_URL}{path}",
         data=body_bytes,
-        method="POST",
+        method=method,
         headers={
             "Content-Type": "application/json",
             "x-device-id": DEVICE_ID,
@@ -205,11 +203,24 @@ def request_upload_url(file_name: str, content_length: int) -> dict:
             "x-timestamp": timestamp,
         },
     )
-    with urllib.request.urlopen(request, timeout=30) as response:
+    with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.loads(response.read().decode("utf-8"))
 
 
-def upload_clip(path: Path) -> None:
+def request_upload_url(file_name: str, content_length: int) -> dict:
+    return signed_api_json(
+        "POST",
+        "/urls/porch",
+        {"fileName": file_name, "contentLength": content_length},
+    )
+
+
+def report_recorded(key: str) -> dict:
+    """Tell the API a porch object landed so the lifetime total can bump once."""
+    return signed_api_json("POST", "/porch/clips/recorded", {"key": key})
+
+
+def upload_clip(path: Path) -> str:
     if not PRIVATE_KEY_PATH.is_file():
         raise FileNotFoundError(
             f"Porch private key missing at {PRIVATE_KEY_PATH}"
@@ -217,6 +228,7 @@ def upload_clip(path: Path) -> None:
     size = path.stat().st_size
     upload = request_upload_url(path.stem, size)
     signed_url = upload["signedUrl"]
+    key = upload["key"]
     with path.open("rb") as handle:
         put = urllib.request.Request(
             signed_url,
@@ -231,6 +243,7 @@ def upload_clip(path: Path) -> None:
         with urllib.request.urlopen(put, timeout=120) as response:
             response.read()
     print(f"uploaded {path.name}")
+    return key
 
 
 def _upload_failure_detail(error: BaseException) -> str:
@@ -241,11 +254,33 @@ def _upload_failure_detail(error: BaseException) -> str:
     return detail
 
 
+def report_recorded_with_retries(key: str, *, attempts: int = 3) -> bool:
+    last_error: BaseException | None = None
+    for attempt in range(1, max(1, attempts) + 1):
+        try:
+            report_recorded(key)
+            return True
+        except (
+            OSError,
+            urllib.error.URLError,
+            http.client.IncompleteRead,
+            json.JSONDecodeError,
+            KeyError,
+            subprocess.SubprocessError,
+        ) as error:
+            last_error = error
+            if attempt < attempts:
+                time.sleep(1.0)
+    detail = _upload_failure_detail(last_error) if last_error else "error"
+    print(f"count report failed for {key}: {detail}")
+    return False
+
+
 def upload_and_remove(path: Path, *, attempts: int = 3) -> None:
     last_error: BaseException | None = None
     for attempt in range(1, max(1, attempts) + 1):
         try:
-            upload_clip(path)
+            key = upload_clip(path)
         except (
             OSError,
             urllib.error.URLError,
@@ -258,6 +293,12 @@ def upload_and_remove(path: Path, *, attempts: int = 3) -> None:
             if attempt < attempts:
                 time.sleep(1.0)
             continue
+        # Object is in S3. Retry only the count call; do not upload again.
+        # Keep the local file until the count report succeeds so a later pass
+        # can re-drive POST /porch/clips/recorded (idempotent per key).
+        if not report_recorded_with_retries(key, attempts=attempts):
+            print(f"keeping local {path.name} until count report succeeds")
+            return
         try:
             path.unlink(missing_ok=True)
         except OSError as error:

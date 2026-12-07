@@ -9,12 +9,18 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { s3ClientOptions } from 'src/common/aws/client-options';
 import { logger } from 'src/common/logger/logger.config';
+import { PorchClipCountService } from './porch-clip-count.service';
 
 export type PorchClipListItem = {
   name: string;
   recordedAt: string;
   playbackUrl: string;
   expiresAt: string;
+};
+
+export type PorchClipsResponse = {
+  clips: PorchClipListItem[];
+  totalCount: number;
 };
 
 const PLAYBACK_EXPIRES_SECONDS = 300;
@@ -28,7 +34,10 @@ export class PorchClipsService {
   private readonly s3Client: S3Client;
   private readonly bucketName: string;
 
-  constructor(private readonly configService: ConfigService) {
+  constructor(
+    private readonly configService: ConfigService,
+    private readonly porchClipCountService: PorchClipCountService,
+  ) {
     this.s3Client = new S3Client(
       s3ClientOptions(
         this.configService.get<string>('awsRegion') || 'us-west-2',
@@ -42,14 +51,18 @@ export class PorchClipsService {
     this.bucketName = bucketName;
   }
 
-  async listClips(): Promise<PorchClipListItem[]> {
+  async listClips(): Promise<PorchClipsResponse> {
     try {
       // Keys are porch/{timestamp}-… so ascending list order is oldest→newest.
       // Keep only the trailing window instead of buffering the whole prefix.
       const newest = await this.listNewestPorchObjects();
-      return Promise.all(
-        [...newest].reverse().map((object) => this.toListItem(object)),
-      );
+      const [clips, totalCount] = await Promise.all([
+        Promise.all(
+          [...newest].reverse().map((object) => this.toListItem(object)),
+        ),
+        this.porchClipCountService.getTotal(),
+      ]);
+      return { clips, totalCount };
     } catch (error) {
       logger.error(
         { error: error instanceof Error ? error.message : String(error) },
