@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   ForbiddenException,
@@ -95,7 +96,7 @@ export class FeederHostController {
     this.assertFeeder(request);
     const image = Buffer.from(body.imageBase64, 'base64');
     if (image.length === 0 || image.length > 2_000_000) {
-      throw new ForbiddenException('Frame is empty or too large');
+      throw new BadRequestException('Frame is empty or too large');
     }
     return this.claudeService.analyzeAnimalPhoto(image, body.mediaType);
   }

@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { ClaudeService } from '../detection/services/claude.service';
 import { DispenseStatus } from './entity/dispense-request.entity';
 import { DeviceStatusService } from '../status/services/device-status.service';
@@ -100,7 +100,7 @@ describe('FeederHostController', () => {
   it('rejects an empty classification frame', async () => {
     await expect(
       controller.classify({ imageBase64: '', mediaType: 'image/jpeg' }, feeder),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    ).rejects.toBeInstanceOf(BadRequestException);
     expect(claudeService.analyzeAnimalPhoto).not.toHaveBeenCalled();
   });
 
@@ -111,7 +111,7 @@ describe('FeederHostController', () => {
         { imageBase64: image.toString('base64'), mediaType: 'image/jpeg' },
         feeder,
       ),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    ).rejects.toBeInstanceOf(BadRequestException);
     expect(claudeService.analyzeAnimalPhoto).not.toHaveBeenCalled();
   });
 
