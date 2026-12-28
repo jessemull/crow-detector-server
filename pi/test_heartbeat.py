@@ -28,7 +28,11 @@ class HeartbeatTests(unittest.TestCase):
 
     def heartbeat(self, url: str = "https://ping.example/token") -> Heartbeat:
         return Heartbeat(
-            url, self.segments, send=self.sent.append, clock=lambda: self.now
+            url,
+            self.segments,
+            send=self.sent.append,
+            clock=lambda: self.now,
+            monotonic=lambda: self.now,
         )
 
     def test_sends_once_per_interval(self) -> None:

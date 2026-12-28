@@ -751,6 +751,9 @@ class UploadRetryTests(unittest.TestCase):
 
     def test_keeps_local_clip_when_count_report_fails(self) -> None:
         recorder = self._load_recorder()
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        recorder.OUTPUT_DIR = Path(temp.name)
 
         path = Path("clip.mp4")
         with (

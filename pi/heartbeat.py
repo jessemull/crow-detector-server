@@ -55,6 +55,7 @@ class Heartbeat:
         fresh_seconds: float = HEARTBEAT_FRESH_SECONDS,
         send: Callable[[str], None] = send_ping_in_background,
         clock: Callable[[], float] = time.time,
+        monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         self.url = url
         self.segment_dir = segment_dir
@@ -62,6 +63,7 @@ class Heartbeat:
         self._fresh = fresh_seconds
         self._send = send
         self._clock = clock
+        self._monotonic = monotonic
         self._last_sent: float | None = None
 
     def beat(self) -> bool:
@@ -69,11 +71,13 @@ class Heartbeat:
         if not self.url:
             return False
         now = self._clock()
-        if self._last_sent is not None and now - self._last_sent < self._interval:
+        # A wall clock set backwards must not silence the pings.
+        tick = self._monotonic()
+        if self._last_sent is not None and tick - self._last_sent < self._interval:
             return False
         modified = newest_mtime(self.segment_dir)
         if modified is None or now - modified > self._fresh:
             return False
-        self._last_sent = now
+        self._last_sent = tick
         self._send(self.url)
         return True
