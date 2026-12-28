@@ -28,7 +28,7 @@ _PI_DIR = Path(__file__).resolve().parent
 if str(_PI_DIR) not in sys.path:
     sys.path.insert(0, str(_PI_DIR))
 
-from camera_health import CameraLocator, Heartbeat  # noqa: E402
+from heartbeat import Heartbeat  # noqa: E402
 from record_on_motion_lib import (  # noqa: E402
     ContinuousRetainPipeline,
     concat_segments,
@@ -71,7 +71,6 @@ load_porch_env()
 API_BASE_URL = os.environ.get("PORCH_API_BASE_URL", "").rstrip("/")
 RTSP_URL = os.environ.get("PORCH_RTSP_URL", "").strip()
 RTSP_SAMPLE_URL = os.environ.get("PORCH_RTSP_SAMPLE_URL", "").strip()
-CAMERA_MAC = os.environ.get("PORCH_CAMERA_MAC", "").strip()
 HEARTBEAT_URL = os.environ.get("PORCH_HEARTBEAT_URL", "").strip()
 PRIVATE_KEY_PATH = Path(
     os.environ.get(
@@ -114,16 +113,6 @@ def pipeline_rtsp_url() -> str:
 
 def redacted_rtsp_host(url: str) -> str:
     return url.rsplit("@", 1)[-1] if "@" in url else "(rtsp)"
-
-
-def camera_locator() -> CameraLocator | None:
-    """Follow the camera to a new address when its MAC is configured."""
-    if not CAMERA_MAC:
-        return None
-    try:
-        return CameraLocator(CAMERA_MAC)
-    except ValueError as error:
-        raise SystemExit(f"Invalid PORCH_CAMERA_MAC: {error}") from error
 
 
 def prune_old_clips(keep_after_epoch: float, directory: Path = OUTPUT_DIR) -> None:
@@ -340,7 +329,6 @@ def run_once() -> None:
         ffmpeg_bin=ffmpeg_bin,
         fps=DETECT_FPS,
         segment_time=SEGMENT_TIME,
-        resolve_url=camera_locator(),
     ) as pipeline:
         print(f"warming continuous segments on {redacted_rtsp_host(url)}")
         pipeline.drain_for(float(PRE_ROLL + SEGMENT_TIME + 1))
@@ -425,7 +413,6 @@ def run_loop() -> None:
             ffmpeg_bin=ffmpeg_bin,
             fps=DETECT_FPS,
             segment_time=SEGMENT_TIME,
-            resolve_url=camera_locator(),
         ) as pipeline:
             pipeline.drain_for(float(SEGMENT_TIME + 1))
             while True:

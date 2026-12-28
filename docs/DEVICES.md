@@ -73,7 +73,7 @@ Apply `scripts/db-seed/porch-clip-count.sql` on the API database, then seed the 
 
 ## Camera address changes and alerts
 
-The shelter camera gets its IP from the router. Reserve that address in the router (DHCP reservation) so it stays put. As a fallback, set `PORCH_CAMERA_MAC` in `~/porch.env`: when the stream stops, the recorder checks the camera's `/24` for that hardware address and reconnects to wherever it is now, at most one sweep per minute. The sweep only runs on private addresses, and `PORCH_RTSP_URL` in the file is not rewritten. The camera password is sent to whatever device presents that MAC, so keep untrusted devices off the camera network.
+The shelter camera gets its IP from the router. Reserve that address in the router (DHCP reservation) so it stays put. If the stream stops because the address changed anyway, update `PORCH_RTSP_URL` in `~/porch.env` and restart `porch-recorder`.
 
 For alerts, create a check in a dead-man's-switch service (for example healthchecks.io) with a 5 minute period and a 10 minute grace time, and set `PORCH_HEARTBEAT_URL` to its ping URL. The recorder pings while new video segments reach disk, so the service alerts when the camera, the recorder, the host, or its internet connection stops. It does not watch uploads.
 
