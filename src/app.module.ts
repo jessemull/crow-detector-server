@@ -4,6 +4,7 @@ import { HealthModule } from './health/health.module';
 import { Module } from '@nestjs/common';
 import { FeederModule } from './feeder/feeder.module';
 import { PorchModule } from './porch/porch.module';
+import { StatusModule } from './status/status.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { UrlsModule } from './urls/urls.module';
 import configuration, {
@@ -39,6 +40,7 @@ export const typeOrmSynchronize = false;
     HealthModule,
     FeederModule,
     PorchModule,
+    StatusModule,
     UrlsModule,
   ],
 })

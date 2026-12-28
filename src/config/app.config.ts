@@ -18,6 +18,8 @@ export interface AppConfig {
     username?: string;
   };
   s3BucketName?: string;
+  feederGateEnabled: boolean;
+  weather: { latitude?: number; longitude?: number };
   corsAllowedOrigins: string[];
   devicePublicKeys: {
     piFeeder?: string;
@@ -71,6 +73,11 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       username: env.RDS_USERNAME,
     },
     s3BucketName: env.S3_BUCKET_NAME,
+    feederGateEnabled: env.FEEDER_GATE_ENABLED === 'true',
+    weather: {
+      latitude: parseCoordinate(env.WEATHER_LAT, 90),
+      longitude: parseCoordinate(env.WEATHER_LON, 180),
+    },
     corsAllowedOrigins: parseCorsOrigins(env),
     devicePublicKeys: {
       piFeeder: env.PI_FEEDER_PUBLIC_KEY,
@@ -78,6 +85,14 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       piUser: env.PI_USER_PUBLIC_KEY,
     },
   };
+}
+
+function parseCoordinate(
+  raw: string | undefined,
+  limit: number,
+): number | undefined {
+  const value = raw?.trim() ? Number(raw) : NaN;
+  return Math.abs(value) <= limit ? value : undefined;
 }
 
 function parseCorsOrigins(env: NodeJS.ProcessEnv): string[] {

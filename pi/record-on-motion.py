@@ -29,6 +29,7 @@ if str(_PI_DIR) not in sys.path:
     sys.path.insert(0, str(_PI_DIR))
 
 from heartbeat import Heartbeat  # noqa: E402
+from status_report import StatusReporter  # noqa: E402
 from record_on_motion_lib import (  # noqa: E402
     ContinuousRetainPipeline,
     concat_segments,
@@ -278,7 +279,8 @@ def report_recorded_with_retries(key: str, *, attempts: int = 3) -> bool:
     return False
 
 
-def upload_and_remove(path: Path, *, attempts: int = 3) -> None:
+def upload_and_remove(path: Path, *, attempts: int = 3) -> bool:
+    """Upload one clip. Returns False when the video did not reach storage."""
     last_error: BaseException | None = None
     for attempt in range(1, max(1, attempts) + 1):
         try:
@@ -300,17 +302,18 @@ def upload_and_remove(path: Path, *, attempts: int = 3) -> None:
         # can re-drive POST /porch/clips/recorded (idempotent per key).
         if not report_recorded_with_retries(key, attempts=attempts):
             print(f"keeping local {path.name} until count report succeeds")
-            return
+            return True
         try:
             path.unlink(missing_ok=True)
         except OSError as error:
             print(f"uploaded but failed to remove {path.name}: {type(error).__name__}")
         else:
             print(f"removed local {path.name}")
-        return
+        return True
     detail = _upload_failure_detail(last_error) if last_error else "error"
     print(f"upload failed for {path.name}: {detail}")
     prune_old_clips(time.time() - float(LOCAL_RETENTION))
+    return False
 
 
 def run_once() -> None:
@@ -390,6 +393,11 @@ def run_loop() -> None:
     )
     visit_start: dict[str, float | None] = {"epoch": None}
     heartbeat = Heartbeat(HEARTBEAT_URL, SEGMENT_DIR)
+    reporter = StatusReporter(
+        SEGMENT_DIR,
+        lambda body: signed_api_json("POST", "/status/report", body, timeout=10),
+    )
+    reporter.start()
 
     def prune_for_state() -> None:
         start = visit_start["epoch"]
@@ -449,7 +457,7 @@ def run_loop() -> None:
                         window_start=window_start,
                         window_end=window_end,
                     )
-                    upload_and_remove(clip_path)
+                    reporter.note_upload(upload_and_remove(clip_path))
                 except (
                     RuntimeError,
                     OSError,

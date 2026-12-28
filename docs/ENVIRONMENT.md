@@ -18,14 +18,16 @@ Copy `.env.example` to `.env` for local development. **Never commit `.env`.**
 
 ## PostgreSQL (Nest / TypeORM)
 
-| Variable                  | Description                                                                                                           | Required                                        | Default         |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | --------------- |
-| `RDS_HOST`                | Postgres hostname                                                                                                     | Yes except `development`, `test`, and ECS `dev` | -               |
-| `RDS_PORT`                | Postgres port                                                                                                         | No                                              | `5432`          |
-| `RDS_DATABASE`            | Database name                                                                                                         | Yes except `development`, `test`, and ECS `dev` | -               |
-| `RDS_USERNAME`            | Database user                                                                                                         | Yes except `development`, `test`, and ECS `dev` | -               |
-| `RDS_PASSWORD`            | Database password                                                                                                     | Yes except `development`, `test`, and ECS `dev` | -               |
-| `SSL_REJECT_UNAUTHORIZED` | Opt out of RDS CA verify (`false` only). Ignored in `production`/`prod` (always verify). Non-prod temporary use only. | No                                              | verify (`true`) |
+| Variable                      | Description                                                                                                           | Required                                        | Default         |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | --------------- |
+| `RDS_HOST`                    | Postgres hostname                                                                                                     | Yes except `development`, `test`, and ECS `dev` | -               |
+| `RDS_PORT`                    | Postgres port                                                                                                         | No                                              | `5432`          |
+| `RDS_DATABASE`                | Database name                                                                                                         | Yes except `development`, `test`, and ECS `dev` | -               |
+| `RDS_USERNAME`                | Database user                                                                                                         | Yes except `development`, `test`, and ECS `dev` | -               |
+| `RDS_PASSWORD`                | Database password                                                                                                     | Yes except `development`, `test`, and ECS `dev` | -               |
+| `SSL_REJECT_UNAUTHORIZED`     | Opt out of RDS CA verify (`false` only). Ignored in `production`/`prod` (always verify). Non-prod temporary use only. | No                                              | verify (`true`) |
+| `WEATHER_LAT` / `WEATHER_LON` | Coordinates for the public weather summary. Use a nearby city center, never a home address, and never commit them     | No                                              | weather off     |
+| `FEEDER_GATE_ENABLED`         | `true` refuses `POST /feeder/dispense` unless the feeder is ready                                                     | No                                              | `false`         |
 
 In ECS, username/password come from Secrets Manager; host/name from CloudFormation exports.
 

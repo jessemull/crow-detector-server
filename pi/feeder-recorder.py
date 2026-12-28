@@ -29,6 +29,7 @@ _PI_DIR = Path(__file__).resolve().parent
 if str(_PI_DIR) not in sys.path:
     sys.path.insert(0, str(_PI_DIR))
 
+from status_report import StatusReporter  # noqa: E402
 from record_on_motion_lib import (  # noqa: E402
     ContinuousRetainPipeline,
     classify_sample_offsets,
@@ -449,6 +450,10 @@ def main() -> None:
         return
     if args.visits:
         # Proofs stay on the default loop so a button press cannot publish a gallery clip.
+        StatusReporter(
+            STAGING_DIR / "segments",
+            lambda body: api_json("POST", "/status/report", body),
+        ).start()
         while True:
             handle_visit_once()
             time.sleep(2)

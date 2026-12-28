@@ -96,6 +96,109 @@ paths:
         '500':
           description: Internal server error
 
+  /status:
+    get:
+      summary: Public camera and feeder status
+      description: Device states and a short weather summary. Carries no hostnames, addresses, or location.
+      tags:
+        - Status
+      responses:
+        '200':
+          description: Current status
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - shelter
+                  - feeder
+                  - weather
+                properties:
+                  shelter:
+                    type: object
+                    properties:
+                      state:
+                        type: string
+                        enum:
+                          - checking
+                          - online
+                          - offline
+                          - camera-down
+                          - upload-failing
+                      lastUploadAt:
+                        type: string
+                        format: date-time
+                        nullable: true
+                  feeder:
+                    type: object
+                    properties:
+                      state:
+                        type: string
+                        enum:
+                          - checking
+                          - offline
+                          - closed
+                          - button-down
+                          - ready
+                  weather:
+                    type: object
+                    nullable: true
+                    properties:
+                      rating:
+                        type: string
+                        enum:
+                          - Good
+                          - Fair
+                          - Poor
+                      summary:
+                        type: string
+        '429':
+          description: Too many requests
+  /status/report:
+    post:
+      summary: Camera host check-in
+      description: Signed by the porch or feeder device key. Sent about once a minute.
+      tags:
+        - Status
+      parameters:
+        - in: header
+          name: x-device-id
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: x-signature
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: x-timestamp
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - cameraStreaming
+              properties:
+                cameraStreaming:
+                  type: boolean
+                lastUploadAt:
+                  type: string
+                  format: date-time
+                lastUploadOk:
+                  type: boolean
+      responses:
+        '200':
+          description: Recorded
+        '401':
+          description: Bad or missing signature
+        '403':
+          description: Device may not report
   /porch/clips:
     get:
       summary: List porch clips
@@ -207,7 +310,7 @@ paths:
         '429':
           description: Too many requests
         '503':
-          description: Cooldown check failed closed
+          description: Cooldown check failed closed, or the feeder is not ready while FEEDER_GATE_ENABLED is on
 
   /feeder/dispense/{id}:
     get:

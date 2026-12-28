@@ -13,6 +13,7 @@ import {
 import { FastifyRequest } from 'fastify';
 import { EcdsaAuthGuard } from '../auth/middleware/ecdsa-auth.guard';
 import { ClaudeService } from '../detection/services/claude.service';
+import { DeviceStatusService } from '../status/services/device-status.service';
 import { AnimalAnalysisResult } from 'src/common/types';
 import {
   DispenseRequest,
@@ -33,6 +34,7 @@ export class FeederHostController {
     private readonly dispenseRequestService: DispenseRequestService,
     private readonly feederVisitService: FeederVisitService,
     private readonly claudeService: ClaudeService,
+    private readonly deviceStatusService: DeviceStatusService,
   ) {}
 
   @Get('dispense/pending')
@@ -49,6 +51,10 @@ export class FeederHostController {
     @Req() request: DeviceRequest,
   ): Promise<{ request: DispenseRequest | null }> {
     this.assertFeeder(request);
+
+    // The relay polls this route constantly, so it doubles as its check-in.
+    this.deviceStatusService.recordRelaySeen();
+
     const claimed = await this.dispenseRequestService.claimNextRelay();
     return { request: claimed };
   }

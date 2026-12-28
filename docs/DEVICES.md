@@ -77,6 +77,10 @@ The shelter camera gets its IP from the router. Reserve that address in the rout
 
 For alerts, create a check in a dead-man's-switch service (for example healthchecks.io) with a 5 minute period and a 10 minute grace time, and set `PORCH_HEARTBEAT_URL` to its ping URL. The recorder pings while new video segments reach disk, so the service alerts when the camera, the recorder, the host, or its internet connection stops. It does not watch uploads.
 
+## Public status lights
+
+`record-on-motion.py` and `feeder-recorder.py --visits` send `POST /status/report` every minute from their own thread. The camera counts as streaming while new video segments reach disk. The feeder relay needs no change: its poll for work is its check-in. The API marks a device silent after three minutes. The Feeder Cam shows Closed when its host is reporting and its camera is not streaming.
+
 ## Feeder video bring-up
 
 The feeder camera is a second RTSP source. Do not point it at `PORCH_RTSP_URL` or `PORCH_API_BASE_URL`.
