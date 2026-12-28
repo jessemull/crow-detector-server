@@ -1,10 +1,8 @@
 ---
-description: "NestJS + Lambda architecture boundaries for Crow Detector Server."
+description: "NestJS architecture boundaries for Crow Detector Server."
 globs:
   - "src/**/*.ts"
-  - "lambda/**/*.ts"
   - "cloudformation/**/*.yaml"
-  - "lambda/cloudformation/**/*.yaml"
 alwaysApply: false
 ---
 
@@ -19,12 +17,6 @@ alwaysApply: false
 - Config via `src/config/` — no new scattered `process.env` in feature code
 - Global `ValidationPipe` in `main.ts`
 
-## Lambda
-
-- Keep code under `lambda/` only
-- Do not import Nest `src/`
-- Structured logs; no full SQS/S3 payload dumps
-
 ## CloudFormation
 
 - Use `ImportValue` for `aws-infra-*` networking
@@ -34,5 +26,4 @@ alwaysApply: false
 ## MUST NOT
 
 - Duplicate Nest providers across modules instead of exporting
-- Cross-import Nest ↔ Lambda source trees
 - Hardcode RDS hostnames in npm scripts (use env)

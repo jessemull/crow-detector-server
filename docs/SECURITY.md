@@ -20,7 +20,6 @@
 ## Logging
 
 - Nest: use bunyan (`src/common/logger`) — not `console.log` in API code.
-- Lambda: structured logging with redaction — never dump full SQS/S3/API payloads.
 - **Never** log tokens, credentials, private keys, or API key material (including key prefixes).
 - Include operational context (module, event id, operation) for diagnosis.
 

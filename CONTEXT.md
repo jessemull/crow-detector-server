@@ -12,7 +12,7 @@ Every agent MUST read the following documents **in order** before making any cha
 1. **`CONTEXT.md`** (this file) — loading order, source-of-truth precedence, non-negotiable constraints, quality gates
 2. **`AGENTS.md`** — complete development rules, architecture constraints, coding standards, and forbidden patterns
 3. **`docs/GOVERNANCE.md`** — contribution workflow, PR process, review policy, release process
-4. **`docs/ARCHITECTURE.md`** — NestJS modules, Lambda package, data flow, CloudFormation relationships
+4. **`docs/ARCHITECTURE.md`** — NestJS modules, data flow, CloudFormation relationships
 5. **`docs/TESTING.md`** — testing strategy, coverage requirements, mocking conventions
 6. **`docs/COMMENTS.md`** — comment policy and documentation standards
 7. **`docs/SECURITY.md`** — security policy, ECDSA auth, secret management, IAM guidance
@@ -142,9 +142,9 @@ The following changes **MUST** be reviewed and approved by a human maintainer. A
 - **Governance document changes**: any edit to `CONTEXT.md`, `AGENTS.md`, or `docs/GOVERNANCE.md`
 - **Coverage threshold changes**: reductions to Jest coverage thresholds
 - **Breaking API / contract changes**: OpenAPI (`api.yaml`), DTO shapes, S3 key layouts consumed by Pi devices
-- **TypeORM major upgrades**: do not jump to TypeORM 1.x without explicit human approval
+- **TypeORM major upgrades**: do not move to a new TypeORM major version without explicit human approval
 
-> **Note:** This modernization effort (governance, tooling gates, dep upgrades within Nest 11 / TypeORM 0.3 peers, documented CFN/CI fixes) already has human approval.
+> **Note:** This modernization effort (governance, tooling gates, dep upgrades, documented CFN/CI fixes) already has human approval.
 
 ---
 
@@ -172,7 +172,7 @@ Before implementing any changes, confirm you have read and understood:
 | Field       | Value                                                                                     |
 | ----------- | ----------------------------------------------------------------------------------------- |
 | Project     | Crow Detector Server                                                                      |
-| Type        | NestJS 11 + Fastify TypeScript API + LAN RTSP recorders                                   |
+| Type        | NestJS 12 + Fastify TypeScript API + LAN RTSP recorders                                   |
 | Runtime     | Node.js 26 (API / ECS)                                                                    |
 | Language    | TypeScript. Root tsconfig leaves `"strict": true` off; individual strict flags remain on. |
 | Compute     | AWS ECS Fargate                                                                           |

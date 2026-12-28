@@ -10,8 +10,8 @@
 
 This repository powers the **Crow Detector** interactive crow feeder backend:
 
-- **NestJS 11 + Fastify** API on **ECS Fargate** (Node 26)
-- **PostgreSQL** via **TypeORM 0.3** for feeder dispense requests and animal visits
+- **NestJS 12 + Fastify** API on **ECS Fargate** (Node 26)
+- **PostgreSQL** via **TypeORM 1.x** for feeder dispense requests and animal visits
 - **S3** for porch and feeder video clips; **Claude Haiku** for feeder frame classify
 - **ECDSA** device authentication for `pi-user`, `pi-feeder`, and `pi-porch`
 

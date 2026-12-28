@@ -79,21 +79,20 @@ These constraints are **absolute** — no exceptions without human approval.
 
 ## Type Safety
 
-- [ ] TypeScript checks stay on: strictNullChecks, noImplicitAny, strictBindCallApply, strictPropertyInitialization, noFallthroughCasesInSwitch. Root tsconfig leaves `"strict": true` off. `lambda/tsconfig.json` enables it.
+- [ ] TypeScript checks stay on: strictNullChecks, noImplicitAny, strictBindCallApply, strictPropertyInitialization, noFallthroughCasesInSwitch. Root tsconfig leaves `"strict": true` off.
 - [ ] no `any` in production code without justification
 - [ ] named exports preferred; follow existing patterns
 
 ## Architecture
 
 - [ ] Nest: controllers → services → TypeORM / AWS / Claude
-- [ ] Lambda package isolated under `lambda/`
 - [ ] config from environment via Nest config helpers
 - [ ] CloudFormation uses `aws-infra-*` ImportValues
 
 ## Testing & Quality
 
 - [ ] 80% Jest coverage thresholds
-- [ ] co-located Nest `*.spec.ts` / Lambda `*.test.ts`
+- [ ] co-located Nest `*.spec.ts`
 - [ ] Conventional Commits enforced
 - [ ] never hardcode secrets
 
@@ -109,8 +108,8 @@ make preflight
 ```
 
 This validates:
-- root lint / format / test / build
-- lambda lint / test / build
+- lint / format / test / build
+- Python recorder tests (`make porch-test`)
 
 ---
 
@@ -127,7 +126,7 @@ This validates:
 | Document | When to Read |
 |----------|-------------|
 | `docs/ENVIRONMENT.md` | new or changed env vars |
-| `docs/ARCHITECTURE.md` | new modules, Lambda, CloudFormation |
+| `docs/ARCHITECTURE.md` | new modules, CloudFormation |
 | `docs/TESTING.md` | new tests or coverage changes |
 | `docs/SECURITY.md` | secrets, ECDSA, IAM, logging |
 | `docs/REVIEW.md` | PR review severity |

@@ -1,6 +1,6 @@
 # Environment Variables
 
-Application code should read these through Nest config helpers (`src/config/`) rather than scattering raw `process.env` in feature modules. Lambda reads `API_BASE_URL` from the function environment at runtime. The webpack bundle does not replace it.
+Application code should read these through Nest config helpers (`src/config/`) rather than scattering raw `process.env` in feature modules.
 
 Copy `.env.example` to `.env` for local development. **Never commit `.env`.**
 
