@@ -14,7 +14,7 @@ jobs:
       contents: read
       id-token: write
     concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}
+      group: ecs-dev
       cancel-in-progress: false
     steps:
       - name: Checkout code
