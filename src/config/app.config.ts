@@ -59,7 +59,7 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       database: env.RDS_DATABASE,
       host: env.RDS_HOST,
       password: env.RDS_PASSWORD,
-      port: parseInt(env.RDS_PORT || '5432', 10),
+      port: parseInt(env.RDS_PORT || '5432', 10) || 5432,
       // Prefer verifying the RDS CA. Opt-out via SSL_REJECT_UNAUTHORIZED=false is
       // allowed only outside production/prod (local tunnel / temporary diagnostics).
       sslRejectUnauthorized: (() => {
