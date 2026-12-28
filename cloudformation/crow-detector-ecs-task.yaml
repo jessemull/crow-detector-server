@@ -99,6 +99,8 @@ Resources:
               Value: !Ref AWS::Region
             - Name: CLAUDE_MODEL
               Value: 'claude-haiku-5-5'
+            - Name: LOG_LEVEL
+              Value: !FindInMap [EnvConfig, !Ref Environment, LogLevel]
             - Name: WEATHER_LAT
               Value: !Ref WeatherLatitude
             - Name: WEATHER_LON
