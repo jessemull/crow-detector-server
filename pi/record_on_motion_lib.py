@@ -388,7 +388,8 @@ def _read_exact(
                 continue
         try:
             chunk = stdout.read(remaining)
-        except OSError:
+        except (OSError, ValueError):
+            # ValueError: close() shut the pipe under this thread.
             break
         if not chunk:
             break
@@ -457,6 +458,7 @@ class ContinuousRetainPipeline:
         segment_time: int = 2,
         frame_timeout: float = 5.0,
         popen: PopenFactory = subprocess.Popen,
+        resolve_url: Callable[[str], str] | None = None,
     ) -> None:
         if width <= 0 or height <= 0:
             raise ValueError("width and height must be positive")
@@ -476,6 +478,7 @@ class ContinuousRetainPipeline:
         self.segment_time = segment_time
         self.frame_timeout = frame_timeout
         self._popen = popen
+        self._resolve_url = resolve_url
         self._proc: Any | None = None
         self._reader: threading.Thread | None = None
         self._stop = threading.Event()
@@ -608,6 +611,8 @@ class ContinuousRetainPipeline:
             return frame
         # Reconnect without wiping retained segments on a transient RTSP blip.
         self.reconnects += 1
+        if self._resolve_url is not None:
+            self.rtsp_url = self._resolve_url(self.rtsp_url)
         self.start(clear_segments=False)
         frame = self._next_frame()
         if frame is None:

@@ -71,6 +71,12 @@ Apply `scripts/db-seed/porch-clip-count.sql` on the API database, then seed the 
 
 **Host load note:** one long-lived ffmpeg on the **substream** (`stream2` by default) continuously remuxes short `-c copy` segments to disk **and** emits low-res gray frames. Motion is a compact patch of pixels that changed against a slow background, repeated for a few frames. A change that covers too much of the picture is a light, not an animal. One visit stays open while new motion arrives within two minutes, then the segments are joined once and uploaded. Local disk holds the open visit; AWS only gets the finished file. The feeder camera uses this same detector for animal visits.
 
+## Camera address changes and alerts
+
+The shelter camera gets its IP from the router. Reserve that address in the router (DHCP reservation) so it stays put. As a fallback, set `PORCH_CAMERA_MAC` in `~/porch.env`: when the stream stops, the recorder checks the camera's `/24` for that hardware address and reconnects to wherever it is now, at most one sweep per minute. The sweep only runs on private addresses, and `PORCH_RTSP_URL` in the file is not rewritten. The camera password is sent to whatever device presents that MAC, so keep untrusted devices off the camera network.
+
+For alerts, create a check in a dead-man's-switch service (for example healthchecks.io) with a 5 minute period and a 10 minute grace time, and set `PORCH_HEARTBEAT_URL` to its ping URL. The recorder pings while new video segments reach disk, so the service alerts when the camera, the recorder, the host, or its internet connection stops. It does not watch uploads.
+
 ## Feeder video bring-up
 
 The feeder camera is a second RTSP source. Do not point it at `PORCH_RTSP_URL` or `PORCH_API_BASE_URL`.

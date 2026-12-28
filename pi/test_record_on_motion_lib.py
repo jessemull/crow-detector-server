@@ -766,5 +766,24 @@ class UploadRetryTests(unittest.TestCase):
         unlink.assert_not_called()
 
 
+class ReconnectAddressTests(unittest.TestCase):
+    def test_reconnect_asks_for_the_current_camera_url(self) -> None:
+        pipeline = ContinuousRetainPipeline(
+            "rtsp://192.168.0.10/stream2",
+            segment_dir=Path("/nonexistent/segments"),
+            width=2,
+            height=2,
+            ffmpeg_bin="ffmpeg",
+            resolve_url=lambda url: url.replace(".10/", ".11/"),
+        )
+        with (
+            mock.patch.object(pipeline, "_next_frame", side_effect=[None, b"abcd"]),
+            mock.patch.object(pipeline, "start") as start,
+        ):
+            self.assertEqual(pipeline.read_frame(), b"abcd")
+        start.assert_called_once_with(clear_segments=False)
+        self.assertEqual(pipeline.rtsp_url, "rtsp://192.168.0.11/stream2")
+
+
 if __name__ == "__main__":
     unittest.main()

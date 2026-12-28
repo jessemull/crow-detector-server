@@ -61,6 +61,8 @@ Porch LAN recorder (host laptop/server, not Nest) — see `docs/DEVICES.md` and 
 | `PORCH_RTSP_URL`                | Full RTSP URL including Camera Account user/pass                                 | Yes      | -                                                  |
 | `PORCH_RTSP_SAMPLE_URL`         | Override warm pipeline URL (defaults to `stream2` derived from `PORCH_RTSP_URL`) | No       | derived `stream2`                                  |
 | `PI_PORCH_PRIVATE_KEY_PATH`     | Path to porch private key on the host                                            | No       | `~/keys/pi-porch-private.pem`                      |
+| `PORCH_CAMERA_MAC`              | Camera hardware address, used to find it again after its IP changes              | No       | off                                                |
+| `PORCH_HEARTBEAT_URL`           | Secret URL pinged every 5 minutes while video is being written                   | No       | off                                                |
 | `PORCH_PIXEL_DELTA`             | Brightness change (0–255) that counts as a changed pixel                         | No       | `30`                                               |
 | `PORCH_MIN_CHANGED_RATIO`       | Smallest share of the frame that can be an animal                                | No       | `0.004`                                            |
 | `PORCH_MAX_CHANGED_RATIO`       | Largest share of the frame that can be an animal. Above this is a light change   | No       | `0.45`                                             |
