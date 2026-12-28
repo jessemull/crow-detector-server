@@ -404,6 +404,7 @@ def _enqueue_frame(frames: queue.Queue[bytes], frame: bytes) -> None:
         frames.put_nowait(frame)
         return
     except queue.Full:
+        # Make room below by dropping the oldest frame.
         pass
     try:
         frames.get_nowait()
@@ -412,6 +413,7 @@ def _enqueue_frame(frames: queue.Queue[bytes], frame: bytes) -> None:
     try:
         frames.put_nowait(frame)
     except queue.Full:
+        # Another frame took the space. Dropping this one is fine.
         pass
 
 
@@ -583,6 +585,7 @@ class ContinuousRetainPipeline:
                 if proc.stdout is not None:
                     proc.stdout.close()
             except OSError:
+                # Already closed. The process is killed next either way.
                 pass
             _kill_process(proc)
         reader = self._reader
@@ -627,6 +630,7 @@ class ContinuousRetainPipeline:
             try:
                 return self._frames.get_nowait()
             except queue.Empty:
+                # Nothing yet. Wait below unless the stream has ended.
                 pass
             if self._stdout_eof.is_set():
                 return None
