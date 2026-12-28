@@ -116,6 +116,9 @@ paths:
                 properties:
                   shelter:
                     type: object
+                    required:
+                      - state
+                      - lastUploadAt
                     properties:
                       state:
                         type: string
@@ -131,6 +134,8 @@ paths:
                         nullable: true
                   feeder:
                     type: object
+                    required:
+                      - state
                     properties:
                       state:
                         type: string
@@ -143,6 +148,9 @@ paths:
                   weather:
                     type: object
                     nullable: true
+                    required:
+                      - rating
+                      - summary
                     properties:
                       rating:
                         type: string
@@ -160,22 +168,8 @@ paths:
       description: Signed by the porch or feeder device key. Sent about once a minute.
       tags:
         - Status
-      parameters:
-        - in: header
-          name: x-device-id
-          required: true
-          schema:
-            type: string
-        - in: header
-          name: x-signature
-          required: true
-          schema:
-            type: string
-        - in: header
-          name: x-timestamp
-          required: true
-          schema:
-            type: string
+      security:
+        - ECDSA: []
       requestBody:
         required: true
         content:
@@ -190,11 +184,25 @@ paths:
                 lastUploadAt:
                   type: string
                   format: date-time
+                  nullable: true
+                  description: UTC, for example 2026-01-01T12:00:00Z
                 lastUploadOk:
                   type: boolean
+                  nullable: true
       responses:
         '200':
           description: Recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - received
+                properties:
+                  received:
+                    type: boolean
+        '400':
+          description: Invalid body
         '401':
           description: Bad or missing signature
         '403':
@@ -310,7 +318,7 @@ paths:
         '429':
           description: Too many requests
         '503':
-          description: Cooldown check failed closed, or the feeder is not ready while FEEDER_GATE_ENABLED is on
+          description: Cooldown check failed closed, or the feeder is not ready while FEEDER_GATE_ENABLED is on (body code FEEDER_NOT_READY)
 
   /feeder/dispense/{id}:
     get:

@@ -8,7 +8,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { FastifyRequest } from 'fastify';
+import type { DeviceRequest } from '../auth/device-request';
 import { EcdsaAuthGuard } from '../auth/middleware/ecdsa-auth.guard';
 import { InMemoryRateLimitGuard } from '../porch/guards/in-memory-rate-limit.guard';
 import { ReportStatusDto } from './dto/report-status.dto';
@@ -18,8 +18,6 @@ import {
   ShelterState,
 } from './services/device-status.service';
 import { WeatherService, WeatherSummary } from './services/weather.service';
-
-type DeviceRequest = FastifyRequest & { deviceId?: string };
 
 export interface PublicStatusResponse {
   shelter: { state: ShelterState; lastUploadAt: string | null };

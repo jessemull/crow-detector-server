@@ -11,14 +11,20 @@ export interface WeatherSummary {
 
 const CACHE_MS = 15 * 60 * 1000;
 const RETRY_MS = 60 * 1000;
+/** Older than this, a forecast is no longer worth showing. */
+const STALE_LIMIT_MS = 60 * 60 * 1000;
 const TIMEOUT_MS = 5_000;
+const SERVICE_ORIGIN = 'https://api.weather.gov/';
 
 interface HourlyPeriod {
-  temperature?: number;
+  temperature?: number | null;
   temperatureUnit?: string;
   shortForecast?: string;
   probabilityOfPrecipitation?: { value?: number | null };
 }
+
+/** Messages of this class are written here and never carry the location. */
+class WeatherError extends Error {}
 
 export function rateRainChance(chance: number): WeatherRating {
   if (chance >= 60) {
@@ -35,7 +41,12 @@ export function rateRainChance(chance: number): WeatherRating {
 export class WeatherService {
   private readonly logger = createLogger(WeatherService.name);
   private readonly location = loadAppConfig().weather;
-  private cached: { value: WeatherSummary | null; until: number } | null = null;
+  private cached: {
+    value: WeatherSummary | null;
+    fetchedAt: number;
+    until: number;
+  } | null = null;
+  private inFlight: Promise<WeatherSummary | null> | null = null;
 
   async current(now = Date.now()): Promise<WeatherSummary | null> {
     const { latitude, longitude } = this.location;
@@ -46,15 +57,43 @@ export class WeatherService {
       return this.cached.value;
     }
 
+    this.inFlight ??= this.refresh(latitude, longitude, now).finally(() => {
+      this.inFlight = null;
+    });
+
+    // A recent answer is served at once while the new one is fetched.
+    if (this.cached?.value && now - this.cached.fetchedAt < STALE_LIMIT_MS) {
+      return this.cached.value;
+    }
+    return this.inFlight;
+  }
+
+  private async refresh(
+    latitude: number,
+    longitude: number,
+    now: number,
+  ): Promise<WeatherSummary | null> {
     try {
       const value = await this.fetchSummary(latitude, longitude);
-      this.cached = { value, until: now + CACHE_MS };
+      this.cached = { value, fetchedAt: now, until: now + CACHE_MS };
     } catch (error) {
-      // The request URL holds the coordinates, so only the error type is logged.
-      this.logger.warn(
-        `Weather lookup failed: ${error instanceof Error ? error.name : 'unknown'}`,
-      );
-      this.cached = { value: null, until: now + RETRY_MS };
+      // Other errors can quote the request URL, which holds the coordinates.
+
+      const reason =
+        error instanceof WeatherError
+          ? error.message
+          : error instanceof Error
+            ? error.name
+            : 'unknown';
+      this.logger.warn(`Weather lookup failed: ${reason}`);
+
+      const fetchedAt = this.cached?.fetchedAt ?? 0;
+      const usable = now - fetchedAt < STALE_LIMIT_MS;
+      this.cached = {
+        value: usable ? (this.cached?.value ?? null) : null,
+        fetchedAt,
+        until: now + RETRY_MS,
+      };
     }
     return this.cached.value;
   }
@@ -64,22 +103,26 @@ export class WeatherService {
     longitude: number,
   ): Promise<WeatherSummary> {
     const point = (await this.getJson(
-      `https://api.weather.gov/points/${latitude},${longitude}`,
+      `${SERVICE_ORIGIN}points/${latitude},${longitude}`,
     )) as { properties?: { forecastHourly?: string } };
     const url = point.properties?.forecastHourly;
-    if (!url) {
-      throw new Error('No hourly forecast');
+    if (!url?.startsWith(SERVICE_ORIGIN)) {
+      throw new WeatherError('No hourly forecast link');
     }
 
     const forecast = (await this.getJson(url)) as {
       properties?: { periods?: HourlyPeriod[] };
     };
     const period = forecast.properties?.periods?.[0];
-    if (!period?.shortForecast || period.temperature === undefined) {
-      throw new Error('Empty forecast');
+    const chance = period?.probabilityOfPrecipitation?.value;
+    if (
+      !period?.shortForecast ||
+      typeof period.temperature !== 'number' ||
+      typeof chance !== 'number'
+    ) {
+      throw new WeatherError('Incomplete forecast');
     }
 
-    const chance = period.probabilityOfPrecipitation?.value ?? 0;
     return {
       rating: rateRainChance(chance),
       summary: `${period.shortForecast}, ${period.temperature}°${period.temperatureUnit ?? 'F'}. ${chance}% chance of rain.`,
@@ -92,7 +135,7 @@ export class WeatherService {
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!response.ok) {
-      throw new Error(`Weather service answered ${response.status}`);
+      throw new WeatherError(`Weather service answered ${response.status}`);
     }
     return response.json();
   }

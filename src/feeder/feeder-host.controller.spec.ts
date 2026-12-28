@@ -89,6 +89,14 @@ describe('FeederHostController', () => {
     });
   });
 
+  it('counts a relay poll as the relay checking in', async () => {
+    dispenseRequestService.claimNextRelay.mockResolvedValue(null);
+
+    await controller.claimRelayPending(feeder);
+
+    expect(deviceStatusService.recordRelaySeen).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects an empty classification frame', async () => {
     await expect(
       controller.classify({ imageBase64: '', mediaType: 'image/jpeg' }, feeder),

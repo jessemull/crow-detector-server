@@ -7,7 +7,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { FastifyRequest } from 'fastify';
+import type { DeviceRequest } from '../auth/device-request';
 import { EcdsaAuthGuard } from '../auth/middleware/ecdsa-auth.guard';
 import { InMemoryRateLimitGuard } from './guards/in-memory-rate-limit.guard';
 import { RecordPorchClipDto } from './dto/record-porch-clip.dto';
@@ -16,8 +16,6 @@ import {
   PorchClipsResponse,
   PorchClipsService,
 } from './services/porch-clips.service';
-
-type DeviceRequest = FastifyRequest & { deviceId?: string };
 
 @Controller('porch')
 export class PorchController {

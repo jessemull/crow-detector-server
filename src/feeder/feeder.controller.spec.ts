@@ -1,5 +1,3 @@
-import { ServiceUnavailableException } from '@nestjs/common';
-import { DeviceStatusService } from '../status/services/device-status.service';
 import { DispenseStatus } from './entity/dispense-request.entity';
 import { FeederController } from './feeder.controller';
 import { DispenseRequestService } from './services/dispense-request.service';
@@ -22,13 +20,11 @@ describe('FeederController', () => {
   const feederFeedsService = {
     listFeeds: jest.fn(),
   };
-  const deviceStatusService = { feeder: jest.fn() };
   const controller = new FeederController(
     dispenseRequestService as unknown as DispenseRequestService,
     feederVisitService as unknown as FeederVisitService,
     feederPlaybackService as unknown as FeederPlaybackService,
     feederFeedsService as unknown as FeederFeedsService,
-    deviceStatusService as unknown as DeviceStatusService,
   );
 
   beforeEach(() => {
@@ -63,24 +59,6 @@ describe('FeederController', () => {
       status: DispenseStatus.REQUESTED,
       cooldownEndsAt: '2026-11-22T20:10:00.000Z',
     });
-  });
-
-  it('refuses to feed while the gate is on and the feeder is closed', async () => {
-    process.env.FEEDER_GATE_ENABLED = 'true';
-    const gated = new FeederController(
-      dispenseRequestService as unknown as DispenseRequestService,
-      feederVisitService as unknown as FeederVisitService,
-      feederPlaybackService as unknown as FeederPlaybackService,
-      feederFeedsService as unknown as FeederFeedsService,
-      deviceStatusService as unknown as DeviceStatusService,
-    );
-    delete process.env.FEEDER_GATE_ENABLED;
-    deviceStatusService.feeder.mockReturnValue({ state: 'closed' });
-
-    await expect(gated.requestDispense()).rejects.toThrow(
-      ServiceUnavailableException,
-    );
-    expect(dispenseRequestService.create).not.toHaveBeenCalled();
   });
 
   it('returns status only until a proof clip exists', async () => {

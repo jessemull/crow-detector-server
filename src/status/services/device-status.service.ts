@@ -16,8 +16,9 @@ interface Report extends ReportStatusDto {
 }
 
 /**
- * Last check-in per device, held in memory. One ECS task serves the API, so a
- * restart only loses a few minutes of state, reported as "checking".
+ * Last check-in per device, held in memory. One ECS task serves the API, and
+ * each recorder resends its whole state every minute, so a restart is reported
+ * as "checking" until then.
  */
 @Injectable()
 export class DeviceStatusService {

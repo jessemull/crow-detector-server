@@ -91,8 +91,15 @@ function parseCoordinate(
   raw: string | undefined,
   limit: number,
 ): number | undefined {
-  const value = raw?.trim() ? Number(raw) : NaN;
-  return Math.abs(value) <= limit ? value : undefined;
+  if (!raw?.trim()) {
+    return undefined;
+  }
+  const value = Number(raw);
+  if (Math.abs(value) <= limit) {
+    return value;
+  }
+  logger.warn('A weather coordinate is not valid, so weather is off');
+  return undefined;
 }
 
 function parseCorsOrigins(env: NodeJS.ProcessEnv): string[] {

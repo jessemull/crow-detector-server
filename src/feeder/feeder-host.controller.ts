@@ -10,7 +10,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { FastifyRequest } from 'fastify';
+import type { DeviceRequest } from '../auth/device-request';
 import { EcdsaAuthGuard } from '../auth/middleware/ecdsa-auth.guard';
 import { ClaudeService } from '../detection/services/claude.service';
 import { DeviceStatusService } from '../status/services/device-status.service';
@@ -24,8 +24,6 @@ import { ClassifyFrameDto } from './dto/classify-frame.dto';
 import { CreateFeederVisitDto } from './dto/create-feeder-visit.dto';
 import { DispenseRequestService } from './services/dispense-request.service';
 import { FeederVisitService } from './services/feeder-visit.service';
-
-type DeviceRequest = FastifyRequest & { deviceId?: string };
 
 @Controller('feeder')
 @UseGuards(EcdsaAuthGuard)

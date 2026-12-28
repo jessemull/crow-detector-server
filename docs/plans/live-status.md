@@ -2,7 +2,7 @@
 
 ## Context
 
-The status row, weather and "Feeder Closed" state on both pages are a visually approved **mock** (sample data, development only). This makes them real end to end.
+Built. Before this change the status row, weather and "Feeder Closed" state on both pages were a visually approved mock (sample data, development only). This plan made them real end to end.
 
 Repos: `crow-detector-server` (API + `pi/`) and `crow-detector-client` (site).
 
@@ -10,11 +10,6 @@ Decisions made:
 
 - The feeder shows **Closed** when its camera is not streaming. Weather is information only.
 - Website only. No new alerting service.
-
-## Step 0: save the work
-
-- Client: commit the mock on `feat/system-status` (no push). Save this plan as `docs/plans/live-status.md` in the server repo so it survives the move to VS Code.
-- Server: `fix/porch-camera-rediscovery` holds the unmerged `pi/heartbeat.py`. Branch `feat/system-status` from it.
 
 ## Step 1: server API
 

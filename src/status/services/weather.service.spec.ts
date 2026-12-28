@@ -11,7 +11,7 @@ describe('WeatherService', () => {
     json: () => Promise.resolve(body),
   });
   const point = reply({
-    properties: { forecastHourly: 'https://example.test/hourly' },
+    properties: { forecastHourly: 'https://api.weather.gov/hourly' },
   });
   const hourly = (period: object) =>
     reply({ properties: { periods: [period] } });
@@ -61,10 +61,55 @@ describe('WeatherService', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  const good = () =>
+    hourly({
+      temperature: 49,
+      shortForecast: 'Sunny',
+      probabilityOfPrecipitation: { value: 0 },
+    });
+
+  it('shares one lookup between requests that arrive together', async () => {
+    fetchMock.mockResolvedValueOnce(point).mockResolvedValueOnce(good());
+    const service = new WeatherService();
+
+    await Promise.all([service.current(0), service.current(0)]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0]).toEqual([
+      'https://api.weather.gov/points/10,20',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    ]);
+  });
+
+  it('keeps a recent forecast through a failed refresh, but not an old one', async () => {
+    fetchMock.mockResolvedValueOnce(point).mockResolvedValueOnce(good());
+    const service = new WeatherService();
+    const first = await service.current(0);
+    fetchMock.mockResolvedValue(reply({}, false));
+    const minute = 60_000;
+
+    await expect(service.current(16 * minute)).resolves.toEqual(first);
+    await new Promise(process.nextTick);
+    await expect(service.current(16 * minute + 1)).resolves.toEqual(first);
+    await expect(service.current(90 * minute)).resolves.toBeNull();
+  });
+
   it.each([
     ['the service fails', [reply({}, false)]],
     ['there is no hourly link', [reply({})]],
     ['the forecast is empty', [point, hourly({})]],
+    [
+      'the temperature is missing',
+      [point, hourly({ shortForecast: 'Sunny', temperature: null })],
+    ],
+    [
+      'the rain chance is missing',
+      [point, hourly({ shortForecast: 'Sunny', temperature: 49 })],
+    ],
+    [
+      'the forecast link leaves the weather service',
+      [reply({ properties: { forecastHourly: 'https://example.test/x' } })],
+    ],
   ])('returns nothing when %s', async (_name, replies) => {
     for (const next of replies) {
       fetchMock.mockResolvedValueOnce(next);

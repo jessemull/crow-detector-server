@@ -5,11 +5,8 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
-  ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
-import { loadAppConfig } from '../config/app.config';
-import { DeviceStatusService } from '../status/services/device-status.service';
 import { InMemoryRateLimitGuard } from '../porch/guards/in-memory-rate-limit.guard';
 import { DispenseStatus } from './entity/dispense-request.entity';
 import {
@@ -29,14 +26,11 @@ import {
 
 @Controller('feeder')
 export class FeederController {
-  private readonly gateEnabled = loadAppConfig().feederGateEnabled;
-
   constructor(
     private readonly dispenseRequestService: DispenseRequestService,
     private readonly feederVisitService: FeederVisitService,
     private readonly feederPlaybackService: FeederPlaybackService,
     private readonly feederFeedsService: FeederFeedsService,
-    private readonly deviceStatusService: DeviceStatusService,
   ) {}
 
   @Get('status')
@@ -53,14 +47,6 @@ export class FeederController {
     status: DispenseStatus;
     cooldownEndsAt: string;
   }> {
-    if (
-      this.gateEnabled &&
-      this.deviceStatusService.feeder().state !== 'ready'
-    ) {
-      throw new ServiceUnavailableException(
-        'Feeding is unavailable right now.',
-      );
-    }
     const request = await this.dispenseRequestService.create();
     return {
       id: request.id,

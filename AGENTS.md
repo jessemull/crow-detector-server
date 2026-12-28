@@ -33,6 +33,7 @@ crow-detector-server/
 │   ├── feeder/                 # Public status/feeds/dispense + visits/clips
 │   ├── health/                 # Health checks
 │   ├── porch/                  # Public porch clip list
+│   ├── status/                 # Public status, camera check-ins, weather
 │   ├── urls/                   # Presigned S3 URL issuance (porch/feeder)
 │   ├── app.module.ts
 │   └── main.ts
