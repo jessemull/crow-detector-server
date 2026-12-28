@@ -61,7 +61,10 @@ export class EcdsaAuthGuard implements CanActivate {
 
     // Check if device is known...
 
-    if (!this.devicePublicKeys[deviceId]) {
+    if (
+      !Object.prototype.hasOwnProperty.call(this.devicePublicKeys, deviceId) ||
+      !this.devicePublicKeys[deviceId]
+    ) {
       throw new UnauthorizedException('Unknown device');
     }
 
