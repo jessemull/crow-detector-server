@@ -96,6 +96,117 @@ paths:
         '500':
           description: Internal server error
 
+  /status:
+    get:
+      summary: Public camera and feeder status
+      description: Device states and a short weather summary. Carries no hostnames, addresses, or location.
+      tags:
+        - Status
+      responses:
+        '200':
+          description: Current status
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - shelter
+                  - feeder
+                  - weather
+                properties:
+                  shelter:
+                    type: object
+                    required:
+                      - state
+                      - lastUploadAt
+                    properties:
+                      state:
+                        type: string
+                        enum:
+                          - checking
+                          - online
+                          - offline
+                          - camera-down
+                          - upload-failing
+                      lastUploadAt:
+                        type: string
+                        format: date-time
+                        nullable: true
+                  feeder:
+                    type: object
+                    required:
+                      - state
+                    properties:
+                      state:
+                        type: string
+                        enum:
+                          - checking
+                          - offline
+                          - closed
+                          - button-down
+                          - ready
+                  weather:
+                    type: object
+                    nullable: true
+                    required:
+                      - rating
+                      - summary
+                    properties:
+                      rating:
+                        type: string
+                        enum:
+                          - Good
+                          - Fair
+                          - Poor
+                      summary:
+                        type: string
+        '429':
+          description: Too many requests
+  /status/report:
+    post:
+      summary: Camera host check-in
+      description: Signed by the porch or feeder device key. Sent about once a minute.
+      tags:
+        - Status
+      security:
+        - ECDSA: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - cameraStreaming
+              properties:
+                cameraStreaming:
+                  type: boolean
+                lastUploadAt:
+                  type: string
+                  format: date-time
+                  nullable: true
+                  description: UTC, for example 2026-01-01T12:00:00Z
+                lastUploadOk:
+                  type: boolean
+                  nullable: true
+      responses:
+        '200':
+          description: Recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - received
+                properties:
+                  received:
+                    type: boolean
+        '400':
+          description: Invalid body
+        '401':
+          description: Bad or missing signature
+        '403':
+          description: Device may not report
   /porch/clips:
     get:
       summary: List porch clips
@@ -207,7 +318,7 @@ paths:
         '429':
           description: Too many requests
         '503':
-          description: Cooldown check failed closed
+          description: Cooldown check failed closed, or the feeder is not ready while FEEDER_GATE_ENABLED is on (body code FEEDER_NOT_READY)
 
   /feeder/dispense/{id}:
     get:
@@ -431,11 +542,11 @@ paths:
         '201':
           description: Analysis result
         '400':
-          description: Validation failed (empty body, media type, or field limits)
+          description: Validation failed (empty body, media type, or field limits), or the frame is empty or too large
         '401':
           description: Unauthorized
         '403':
-          description: Caller is not the feeder host, or the frame is empty or too large
+          description: Caller is not the feeder host
 
   /feeder/visits:
     post:

@@ -1,6 +1,6 @@
 # Environment Variables
 
-Application code should read these through Nest config helpers (`src/config/`) rather than scattering raw `process.env` in feature modules. Lambda reads `API_BASE_URL` from the function environment at runtime. The webpack bundle does not replace it.
+Application code should read these through Nest config helpers (`src/config/`) rather than scattering raw `process.env` in feature modules.
 
 Copy `.env.example` to `.env` for local development. **Never commit `.env`.**
 
@@ -28,6 +28,17 @@ Copy `.env.example` to `.env` for local development. **Never commit `.env`.**
 | `SSL_REJECT_UNAUTHORIZED` | Opt out of RDS CA verify (`false` only). Ignored in `production`/`prod` (always verify). Non-prod temporary use only. | No                                              | verify (`true`) |
 
 In ECS, username/password come from Secrets Manager; host/name from CloudFormation exports.
+
+---
+
+## Live status (Nest)
+
+| Variable                      | Description                                                                                                       | Required | Default     |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------- | -------- | ----------- |
+| `WEATHER_LAT` / `WEATHER_LON` | Coordinates for the public weather summary. Use a nearby city center, never a home address, and never commit them | No       | weather off |
+| `FEEDER_GATE_ENABLED`         | `true` refuses `POST /feeder/dispense` unless the feeder is ready                                                 | No       | `false`     |
+
+In ECS these come from the task stack parameters `WeatherLatitude`, `WeatherLongitude`, and `FeederGateEnabled` (`cloudformation/crow-detector-ecs-task.yaml`). No workflow passes them. Set them once with a stack update that reuses the current template (CloudFormation console: **Update**, use existing template); later deploys keep the values.
 
 ---
 
@@ -61,6 +72,7 @@ Porch LAN recorder (host laptop/server, not Nest) — see `docs/DEVICES.md` and 
 | `PORCH_RTSP_URL`                | Full RTSP URL including Camera Account user/pass                                 | Yes      | -                                                  |
 | `PORCH_RTSP_SAMPLE_URL`         | Override warm pipeline URL (defaults to `stream2` derived from `PORCH_RTSP_URL`) | No       | derived `stream2`                                  |
 | `PI_PORCH_PRIVATE_KEY_PATH`     | Path to porch private key on the host                                            | No       | `~/keys/pi-porch-private.pem`                      |
+| `PORCH_HEARTBEAT_URL`           | Secret URL pinged every 5 minutes while video is being written                   | No       | off                                                |
 | `PORCH_PIXEL_DELTA`             | Brightness change (0–255) that counts as a changed pixel                         | No       | `30`                                               |
 | `PORCH_MIN_CHANGED_RATIO`       | Smallest share of the frame that can be an animal                                | No       | `0.004`                                            |
 | `PORCH_MAX_CHANGED_RATIO`       | Largest share of the frame that can be an animal. Above this is a light change   | No       | `0.45`                                             |

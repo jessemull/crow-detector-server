@@ -34,6 +34,14 @@ export class FeederVisitService {
       throw new BadRequestException('A visit requires at least one animal');
     }
 
+    // A recorder that lost our reply sends the same visit again.
+    const existing = await this.visitRepository.findOne({
+      where: { videoKey: input.videoKey },
+    });
+    if (existing) {
+      return existing;
+    }
+
     const visit = this.visitRepository.create({
       videoKey: input.videoKey,
       animalCount: input.animalCount,

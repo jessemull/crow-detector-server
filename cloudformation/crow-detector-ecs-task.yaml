@@ -14,6 +14,28 @@ Parameters:
     MinLength: 1
     Description: The URI of the container image to deploy
 
+  # Deploys that do not pass these keep the values already on the stack.
+  # NoEcho hides them in CloudFormation only. The task definition shows them to
+  # anyone who can describe it, so use a city center.
+  WeatherLatitude:
+    Type: String
+    Default: ''
+    NoEcho: true
+    Description: Nearby city center latitude for the weather summary
+
+  WeatherLongitude:
+    Type: String
+    Default: ''
+    NoEcho: true
+    Description: Nearby city center longitude for the weather summary
+
+  FeederGateEnabled:
+    Type: String
+    Default: 'false'
+    AllowedValues:
+      - 'true'
+      - 'false'
+
 Mappings:
   EnvConfig:
     dev:
@@ -77,6 +99,14 @@ Resources:
               Value: !Ref AWS::Region
             - Name: CLAUDE_MODEL
               Value: 'claude-haiku-5-5'
+            - Name: LOG_LEVEL
+              Value: !FindInMap [EnvConfig, !Ref Environment, LogLevel]
+            - Name: WEATHER_LAT
+              Value: !Ref WeatherLatitude
+            - Name: WEATHER_LON
+              Value: !Ref WeatherLongitude
+            - Name: FEEDER_GATE_ENABLED
+              Value: !Ref FeederGateEnabled
           Secrets:
             - Name: RDS_USERNAME
               ValueFrom: !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:crow-detector-db-${Environment}:username::'

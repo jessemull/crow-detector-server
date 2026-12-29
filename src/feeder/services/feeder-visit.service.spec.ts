@@ -7,10 +7,12 @@ describe('FeederVisitService', () => {
   const save = jest.fn((value) => value);
   const create = jest.fn((value) => value);
   const find = jest.fn();
+  const findOne = jest.fn();
   const repository = {
     save,
     create,
     find,
+    findOne,
   } as unknown as Repository<FeederVisit>;
   const service = new FeederVisitService(repository);
 
@@ -26,6 +28,19 @@ describe('FeederVisitService', () => {
 
     expect(save).toHaveBeenCalled();
     expect(result.videoKey).toBe('feeder/a.mp4');
+  });
+
+  it('returns the stored visit when the same video is sent again', async () => {
+    const stored = { id: 'visit-1', videoKey: 'feeder/a.mp4' };
+    findOne.mockResolvedValueOnce(stored);
+
+    const result = await service.create({
+      videoKey: 'feeder/a.mp4',
+      animalCount: 1,
+    });
+
+    expect(result).toBe(stored);
+    expect(save).not.toHaveBeenCalled();
   });
 
   it('rejects a visit with no animals', async () => {

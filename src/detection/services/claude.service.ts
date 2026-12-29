@@ -161,21 +161,23 @@ Rules:
   private normalize(result: AnimalAnalysisResult): AnimalAnalysisResult {
     const detectedAnimals = result.detectedAnimals
       .map((animal) => ({
-        name: animal.name.trim(),
+        name: animal.name.trim().slice(0, 80),
         confidence: Math.min(100, Math.max(0, animal.confidence)),
-        count: Math.round(animal.count),
+        count: Math.min(100, Math.round(animal.count)),
       }))
-      .filter((animal) => animal.name.length > 0 && animal.count > 0);
-    const animalCount = detectedAnimals.reduce(
-      (sum, animal) => sum + animal.count,
-      0,
+      .filter((animal) => animal.name.length > 0 && animal.count > 0)
+      // The visit DTO refuses anything larger than these limits.
+      .slice(0, 20);
+    const animalCount = Math.min(
+      100,
+      detectedAnimals.reduce((sum, animal) => sum + animal.count, 0),
     );
 
     // A crow count that does not match the names stored a squirrel as a crow.
 
     const crowCount = detectedAnimals
       .filter((animal) => this.isCrowName(animal.name))
-      .reduce((sum, animal) => sum + animal.count, 0);
+      .reduce((sum, animal) => Math.min(100, sum + animal.count), 0);
 
     return {
       hasAnimals: animalCount > 0,

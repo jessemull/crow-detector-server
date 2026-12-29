@@ -71,7 +71,7 @@ Resolve upward, never downward.
 - Breaking OpenAPI / DTO / S3 layout contracts
 - Public unauthenticated write surfaces (for example `POST /feeder/dispense`) and retention rules that widen prod exposure
 - Removal of tests or reduction of coverage thresholds
-- TypeORM major version jumps (especially 1.x)
+- TypeORM major version jumps
 
 ### Requires explicit product decision
 

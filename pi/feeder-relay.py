@@ -152,6 +152,16 @@ def flush_pending_acks(
                 path.unlink(missing_ok=True)
                 acked = True
                 break
+            except urllib.error.HTTPError as error:
+                # 400 and 404 never change, so retrying would go on forever.
+                if error.code in (400, 404):
+                    print(f"relay ack refused for {request_id}: {error.code}")
+                    path.unlink(missing_ok=True)
+                    acked = True
+                    break
+                print(f"relay ack retry for {request_id}: {error.code}")
+                if attempt + 1 < attempts:
+                    time.sleep(retry_seconds)
             except (
                 OSError,
                 urllib.error.URLError,

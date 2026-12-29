@@ -92,7 +92,7 @@ Enforced by commitlint: `auth`, `feed`, `detection`, `feeder`, `porch`, `urls`, 
 - [ ] Coverage remains ≥ 80%
 - [ ] Env changes documented (`.env.example` + `docs/ENVIRONMENT.md`)
 - [ ] No secrets in logs or source
-- [ ] Nest / Lambda boundaries respected
+- [ ] Nest module boundaries respected
 
 ---
 

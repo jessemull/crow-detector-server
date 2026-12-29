@@ -388,7 +388,8 @@ def _read_exact(
                 continue
         try:
             chunk = stdout.read(remaining)
-        except OSError:
+        except (OSError, ValueError):
+            # ValueError: close() shut the pipe under this thread.
             break
         if not chunk:
             break
@@ -403,6 +404,7 @@ def _enqueue_frame(frames: queue.Queue[bytes], frame: bytes) -> None:
         frames.put_nowait(frame)
         return
     except queue.Full:
+        # Make room below by dropping the oldest frame.
         pass
     try:
         frames.get_nowait()
@@ -411,6 +413,7 @@ def _enqueue_frame(frames: queue.Queue[bytes], frame: bytes) -> None:
     try:
         frames.put_nowait(frame)
     except queue.Full:
+        # Another frame took the space. Dropping this one is fine.
         pass
 
 
@@ -582,6 +585,7 @@ class ContinuousRetainPipeline:
                 if proc.stdout is not None:
                     proc.stdout.close()
             except OSError:
+                # Already closed. The process is killed next either way.
                 pass
             _kill_process(proc)
         reader = self._reader
@@ -626,6 +630,7 @@ class ContinuousRetainPipeline:
             try:
                 return self._frames.get_nowait()
             except queue.Empty:
+                # Nothing yet. Wait below unless the stream has ended.
                 pass
             if self._stdout_eof.is_set():
                 return None
@@ -888,3 +893,31 @@ def write_concat_list(segment_paths: list[Path], list_path: Path) -> None:
         escaped = str(path.resolve()).replace("'", r"'\''")
         lines.append(f"file '{escaped}'")
     list_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def write_note(path: Path, text: str) -> None:
+    """Write a whole file or none of it, so a power cut cannot leave half a note."""
+    temp = path.with_name(f"{path.name}.tmp")
+    with temp.open("w", encoding="utf-8") as handle:
+        handle.write(text)
+        handle.flush()
+        os.fsync(handle.fileno())
+    temp.replace(path)
+
+
+class BackgroundJob:
+    """Run slow network work off the capture thread, one run at a time."""
+
+    def __init__(self) -> None:
+        self._thread: threading.Thread | None = None
+
+    def start(self, work: Callable[[], object]) -> bool:
+        if self._thread is not None and self._thread.is_alive():
+            return False
+        self._thread = threading.Thread(target=work, daemon=True)
+        self._thread.start()
+        return True
+
+    def wait(self, timeout: float | None = None) -> None:
+        if self._thread is not None:
+            self._thread.join(timeout)

@@ -8,6 +8,7 @@ import {
   cooldownEndsAtFrom,
   DispenseRequestService,
 } from './dispense-request.service';
+import { DeviceStatusService } from '../../status/services/device-status.service';
 
 describe('DispenseRequestService', () => {
   const findOne = jest.fn();
@@ -66,7 +67,19 @@ describe('DispenseRequestService', () => {
     manager,
   } as unknown as Repository<DispenseRequest>;
 
-  const service = new DispenseRequestService(repository);
+  const deviceStatusService = { feeder: jest.fn() };
+  const build = () =>
+    new DispenseRequestService(
+      repository,
+      deviceStatusService as unknown as DeviceStatusService,
+    );
+  const service = build();
+  const gated = () => {
+    process.env.FEEDER_GATE_ENABLED = 'true';
+    const built = build();
+    delete process.env.FEEDER_GATE_ENABLED;
+    return built;
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -86,6 +99,34 @@ describe('DispenseRequestService', () => {
     (repository.createQueryBuilder as jest.Mock).mockImplementation(
       () => repositoryUpdateBuilder,
     );
+  });
+
+  it.each(['closed', 'offline', 'button-down', 'checking'])(
+    'refuses to feed a %s feeder while the gate is on',
+    async (state) => {
+      findOne.mockResolvedValue(null);
+      deviceStatusService.feeder.mockReturnValue({ state });
+
+      await expect(gated().create()).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'FEEDER_NOT_READY' }),
+      });
+      expect(save).not.toHaveBeenCalled();
+    },
+  );
+
+  it('feeds a ready feeder while the gate is on', async () => {
+    findOne.mockResolvedValue(null);
+    save.mockResolvedValueOnce({ id: 'new' });
+    deviceStatusService.feeder.mockReturnValue({ state: 'ready' });
+
+    await expect(gated().create()).resolves.toEqual({ id: 'new' });
+  });
+
+  it('reports the cooldown first, whatever the feeder is doing', async () => {
+    findOne.mockResolvedValue({ id: 'recent', createdAt: new Date() });
+    deviceStatusService.feeder.mockReturnValue({ state: 'closed' });
+
+    await expect(gated().create()).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('rejects a second request inside the cooldown', async () => {

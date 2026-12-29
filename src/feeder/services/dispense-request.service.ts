@@ -9,6 +9,8 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, MoreThan, Repository } from 'typeorm';
 import { createLogger } from 'src/common/logger/logger.config';
+import { loadAppConfig } from 'src/config/app.config';
+import { DeviceStatusService } from 'src/status/services/device-status.service';
 import {
   DispenseRequest,
   DispenseStatus,
@@ -69,10 +71,12 @@ export function assertFeederMp4Key(key: string, message: string): void {
 @Injectable()
 export class DispenseRequestService {
   private readonly logger = createLogger(DispenseRequestService.name);
+  private readonly gateEnabled = loadAppConfig().feederGateEnabled;
 
   constructor(
     @InjectRepository(DispenseRequest)
     private readonly dispenseRepository: Repository<DispenseRequest>,
+    private readonly deviceStatusService: DeviceStatusService,
   ) {}
 
   async create(): Promise<DispenseRequest> {
@@ -100,6 +104,10 @@ export class DispenseRequestService {
             });
           }
 
+          // After the cooldown, so a repeat press still learns when to return.
+
+          this.assertFeederReady();
+
           const request = manager.create(DispenseRequest, {
             status: DispenseStatus.REQUESTED,
           });
@@ -114,6 +122,20 @@ export class DispenseRequestService {
         `Dispense cooldown check failed: ${error instanceof Error ? error.message : String(error)}`,
       );
       throw new ServiceUnavailableException('Unable to check feed cooldown');
+    }
+  }
+
+  private assertFeederReady(): void {
+    if (
+      this.gateEnabled &&
+      this.deviceStatusService.feeder().state !== 'ready'
+    ) {
+      throw new ServiceUnavailableException({
+        statusCode: 503,
+        error: 'Service Unavailable',
+        code: 'FEEDER_NOT_READY',
+        message: 'Feeding is unavailable right now.',
+      });
     }
   }
 

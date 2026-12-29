@@ -1,6 +1,7 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { ClaudeService } from '../detection/services/claude.service';
 import { DispenseStatus } from './entity/dispense-request.entity';
+import { DeviceStatusService } from '../status/services/device-status.service';
 import { FeederHostController } from './feeder-host.controller';
 import { DispenseRequestService } from './services/dispense-request.service';
 import { FeederVisitService } from './services/feeder-visit.service';
@@ -18,10 +19,12 @@ describe('FeederHostController', () => {
   const claudeService = {
     analyzeAnimalPhoto: jest.fn(),
   };
+  const deviceStatusService = { recordRelaySeen: jest.fn() };
   const controller = new FeederHostController(
     dispenseRequestService as unknown as DispenseRequestService,
     feederVisitService as unknown as FeederVisitService,
     claudeService as unknown as ClaudeService,
+    deviceStatusService as unknown as DeviceStatusService,
   );
   const feeder = { deviceId: 'pi-feeder' } as any;
 
@@ -86,10 +89,18 @@ describe('FeederHostController', () => {
     });
   });
 
+  it('counts a relay poll as the relay checking in', async () => {
+    dispenseRequestService.claimNextRelay.mockResolvedValue(null);
+
+    await controller.claimRelayPending(feeder);
+
+    expect(deviceStatusService.recordRelaySeen).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects an empty classification frame', async () => {
     await expect(
       controller.classify({ imageBase64: '', mediaType: 'image/jpeg' }, feeder),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    ).rejects.toBeInstanceOf(BadRequestException);
     expect(claudeService.analyzeAnimalPhoto).not.toHaveBeenCalled();
   });
 
@@ -100,7 +111,7 @@ describe('FeederHostController', () => {
         { imageBase64: image.toString('base64'), mediaType: 'image/jpeg' },
         feeder,
       ),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    ).rejects.toBeInstanceOf(BadRequestException);
     expect(claudeService.analyzeAnimalPhoto).not.toHaveBeenCalled();
   });
 

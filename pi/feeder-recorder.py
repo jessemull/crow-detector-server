@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import json
 import os
 import shutil
@@ -29,7 +30,9 @@ _PI_DIR = Path(__file__).resolve().parent
 if str(_PI_DIR) not in sys.path:
     sys.path.insert(0, str(_PI_DIR))
 
+from status_report import StatusReporter, error_detail  # noqa: E402
 from record_on_motion_lib import (  # noqa: E402
+    BackgroundJob,
     ContinuousRetainPipeline,
     classify_sample_offsets,
     concat_segments,
@@ -37,10 +40,12 @@ from record_on_motion_lib import (  # noqa: E402
     follow_visit,
     load_env_file,
     motion_tracker_from_env,
+    prune_segments_older_than,
     rtsp_substream_url,
     segments_covering,
     visit_limits_from_env,
     wait_for_motion,
+    write_note,
 )
 
 STAGING_DIR = Path.home() / "feeder-staging"
@@ -51,6 +56,14 @@ STAGING_TTL_SECONDS = 45 * 60
 SAMPLE_WIDTH = 160
 SAMPLE_HEIGHT = 90
 DETECT_FPS = 5.0
+SEGMENT_KEEP_SECONDS = 60
+PENDING_RETRY_SECONDS = 300.0
+PENDING_TTL_SECONDS = 24 * 60 * 60
+
+# Set by --visits. Other modes send no check-in.
+status_reporter: StatusReporter | None = None
+_next_retry = 0.0
+_visit_retries = BackgroundJob()
 
 
 def load_feeder_env(path: Path = ENV_PATH) -> None:
@@ -190,6 +203,52 @@ def extract_jpeg(video: Path, jpeg: Path, offset_seconds: float = 1.0) -> None:
     )
 
 
+def pending_visits_dir() -> Path:
+    return STAGING_DIR / "pending-visits"
+
+
+def park_visit(stamp: int, body: dict) -> None:
+    """Keep the row for an uploaded visit that the API did not accept yet."""
+    pending_visits_dir().mkdir(parents=True, exist_ok=True)
+    write_note(pending_visits_dir() / f"{stamp}.json", json.dumps(body))
+
+
+def retry_pending_visits(now: float | None = None) -> None:
+    moment = time.time() if now is None else now
+    for note in sorted(pending_visits_dir().glob("*.json")):
+        if moment - note.stat().st_mtime > PENDING_TTL_SECONDS:
+            print(f"giving up on visit {note.stem}")
+            note.unlink(missing_ok=True)
+            continue
+        try:
+            body = json.loads(note.read_text("utf-8"))
+        except ValueError:
+            # Unreadable notes are dropped so they cannot block the rest.
+            print(f"dropping unreadable visit note {note.stem}")
+            note.unlink(missing_ok=True)
+            continue
+        try:
+            api_json("POST", "/feeder/visits", body)
+        except Exception as error:
+            print(f"visit retry failed: {error_detail(error)}")
+            if getattr(error, "code", None) != 400:
+                return
+        note.unlink(missing_ok=True)
+
+
+def tidy_while_waiting(pipeline: ContinuousRetainPipeline, keep_seconds: float) -> None:
+    """Drop segments no visit can need, and re-send anything waiting."""
+    global _next_retry
+    index = pipeline.refresh_segment_index()
+    for path in prune_segments_older_than(
+        index, keep_after_epoch=time.time() - keep_seconds
+    ):
+        path.unlink(missing_ok=True)
+    if time.monotonic() >= _next_retry:
+        _next_retry = time.monotonic() + PENDING_RETRY_SECONDS
+        _visit_retries.start(retry_pending_visits)
+
+
 def record_motion_visit(destination: Path) -> float:
     """Wait for one compact visit on the feeder camera and write that file.
 
@@ -222,7 +281,12 @@ def record_motion_visit(destination: Path) -> float:
         segment_time=segment_time,
     ) as pipeline:
         pipeline.drain_for(float(segment_time + 1))
-        sample = wait_for_motion(pipeline, tracker)
+        keep = max(SEGMENT_KEEP_SECONDS, pre_roll + 2 * segment_time)
+        sample = wait_for_motion(
+            pipeline,
+            tracker,
+            on_tick=lambda: tidy_while_waiting(pipeline, keep),
+        )
         print(
             "feeder visit started "
             f"changed={sample.changed_ratio:.3f} fill={sample.blob_fill:.2f}"
@@ -361,33 +425,40 @@ def handle_visit_once(dispense_request_id: str | None = None) -> None:
     finished = False
     try:
         duration = record_motion_visit(clip)
-        if require_animal_for_visit():
-            analysis = classify_clip(clip, duration)
-            if not analysis:
-                print("visit dropped: no animal")
-                finished = True
-                return
-        else:
-            print("visit classify skipped (FEEDER_REQUIRE_ANIMAL off)")
-            analysis = {
-                "animalCount": 1,
-                "crowCount": 0,
-                "detectedAnimals": [
-                    {"name": "unclassified", "confidence": 0, "count": 1},
-                ],
+        # Capture stops while the clip is checked and sent. That is not a dead camera.
+        paused = status_reporter.hold() if status_reporter else contextlib.nullcontext()
+        with paused:
+            if require_animal_for_visit():
+                analysis = classify_clip(clip, duration)
+                if not analysis:
+                    print("visit dropped: no animal")
+                    finished = True
+                    return
+            else:
+                print("visit classify skipped (FEEDER_REQUIRE_ANIMAL off)")
+                analysis = {
+                    "animalCount": 1,
+                    "crowCount": 0,
+                    "detectedAnimals": [
+                        {"name": "unclassified", "confidence": 0, "count": 1},
+                    ],
+                }
+            key = upload_mp4(clip)
+            body: dict = {
+                "videoKey": key,
+                "animalCount": int(analysis.get("animalCount") or 1),
+                "crowCount": int(analysis.get("crowCount") or 0),
+                "detectedAnimals": analysis.get("detectedAnimals") or [],
             }
-        key = upload_mp4(clip)
-        body: dict = {
-            "videoKey": key,
-            "animalCount": int(analysis.get("animalCount") or 1),
-            "crowCount": int(analysis.get("crowCount") or 0),
-            "detectedAnimals": analysis.get("detectedAnimals") or [],
-        }
-        if dispense_request_id:
-            body["dispenseRequestId"] = dispense_request_id
-        api_json("POST", "/feeder/visits", body)
-        print(f"visit published {key}")
-        finished = True
+            if dispense_request_id:
+                body["dispenseRequestId"] = dispense_request_id
+            try:
+                api_json("POST", "/feeder/visits", body)
+                print(f"visit published {key}")
+            except Exception as error:
+                print(f"visit not saved yet: {error_detail(error)}")
+                park_visit(stamp, body)
+            finished = True
     except Exception as error:
         print(f"visit failed: {type(error).__name__}")
     finally:
@@ -448,6 +519,13 @@ def main() -> None:
         handle_visit_once(args.dispense_id or None)
         return
     if args.visits:
+        global status_reporter
+        status_reporter = StatusReporter(
+            STAGING_DIR / "segments",
+            lambda body: api_json("POST", "/status/report", body),
+        )
+        status_reporter.start()
+        _visit_retries.start(retry_pending_visits)
         # Proofs stay on the default loop so a button press cannot publish a gallery clip.
         while True:
             handle_visit_once()

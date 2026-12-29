@@ -10,8 +10,8 @@
 
 This repository powers the **Crow Detector** interactive crow feeder backend:
 
-- **NestJS 11 + Fastify** API on **ECS Fargate** (Node 26)
-- **PostgreSQL** via **TypeORM 0.3** for feeder dispense requests and animal visits
+- **NestJS 12 + Fastify** API on **ECS Fargate** (Node 26)
+- **PostgreSQL** via **TypeORM 1.x** for feeder dispense requests and animal visits
 - **S3** for porch and feeder video clips; **Claude Haiku** for feeder frame classify
 - **ECDSA** device authentication for `pi-user`, `pi-feeder`, and `pi-porch`
 
@@ -40,7 +40,10 @@ Shared networking (VPC, subnets, security groups) comes from the **`aws-infra-*`
 1. Devices request porch/feeder presigned URLs from Nest (`urls` module).
 2. MP4 objects land under `porch/` or `feeder/` (lifecycle rules in the images stack).
 3. Feeder animal visits may sample frames and call `POST /feeder/classify`.
-4. Public clients list Shelter Cam via `/porch/clips`. Feeder Cam uses
+4. Camera hosts send `POST /status/report` every minute, and the relay's poll
+   counts as its check-in. Public clients read `GET /status`. The `status`
+   module keeps check-ins in memory and calls `api.weather.gov` for weather.
+5. Public clients list Shelter Cam via `/porch/clips`. Feeder Cam uses
    `GET /feeder/status` (cooldown) and `GET /feeder/feeds` (proof + visit
    sections); `GET /feeder/clips` remains for back-compat flat visit lists.
 
@@ -54,6 +57,7 @@ Shared networking (VPC, subnets, security groups) comes from the **`aws-infra-*`
 | `detection` | `ClaudeService` only (feeder classify)                    |
 | `feeder`    | Public status/feeds/dispense/clips, visits, host classify |
 | `porch`     | Public porch clip list with short-lived playback URLs     |
+| `status`    | Public `GET /status`, camera host check-ins, weather      |
 | `urls`      | Presigned S3 URL creation (`/urls/porch`, `/urls/feeder`) |
 | `health`    | Health endpoints                                          |
 | `common`    | Logger, shared types                                      |

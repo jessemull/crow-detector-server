@@ -18,6 +18,8 @@ export interface AppConfig {
     username?: string;
   };
   s3BucketName?: string;
+  feederGateEnabled: boolean;
+  weather: { latitude?: number; longitude?: number };
   corsAllowedOrigins: string[];
   devicePublicKeys: {
     piFeeder?: string;
@@ -57,7 +59,7 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       database: env.RDS_DATABASE,
       host: env.RDS_HOST,
       password: env.RDS_PASSWORD,
-      port: parseInt(env.RDS_PORT || '5432', 10),
+      port: parseInt(env.RDS_PORT || '5432', 10) || 5432,
       // Prefer verifying the RDS CA. Opt-out via SSL_REJECT_UNAUTHORIZED=false is
       // allowed only outside production/prod (local tunnel / temporary diagnostics).
       sslRejectUnauthorized: (() => {
@@ -71,6 +73,11 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       username: env.RDS_USERNAME,
     },
     s3BucketName: env.S3_BUCKET_NAME,
+    feederGateEnabled: env.FEEDER_GATE_ENABLED === 'true',
+    weather: {
+      latitude: parseCoordinate(env.WEATHER_LAT, 90),
+      longitude: parseCoordinate(env.WEATHER_LON, 180),
+    },
     corsAllowedOrigins: parseCorsOrigins(env),
     devicePublicKeys: {
       piFeeder: env.PI_FEEDER_PUBLIC_KEY,
@@ -78,6 +85,21 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       piUser: env.PI_USER_PUBLIC_KEY,
     },
   };
+}
+
+function parseCoordinate(
+  raw: string | undefined,
+  limit: number,
+): number | undefined {
+  if (!raw?.trim()) {
+    return undefined;
+  }
+  const value = Number(raw);
+  if (Math.abs(value) <= limit) {
+    return value;
+  }
+  logger.warn('A weather coordinate is not valid, so weather is off');
+  return undefined;
 }
 
 function parseCorsOrigins(env: NodeJS.ProcessEnv): string[] {

@@ -33,6 +33,7 @@ crow-detector-server/
 │   ├── feeder/                 # Public status/feeds/dispense + visits/clips
 │   ├── health/                 # Health checks
 │   ├── porch/                  # Public porch clip list
+│   ├── status/                 # Public status, camera check-ins, weather
 │   ├── urls/                   # Presigned S3 URL issuance (porch/feeder)
 │   ├── app.module.ts
 │   └── main.ts
@@ -212,7 +213,7 @@ The still-photo S3 → SQS → Lambda → `/feed` / `/detection` path is gone. D
 ### Dependencies
 
 - New dependencies require human approval.
-- Do not upgrade TypeORM to 1.x without explicit approval.
+- Do not move to a new TypeORM major version without explicit approval.
 - Keep the root lockfile intentional.
 
 ---
@@ -263,7 +264,7 @@ See `docs/CONTRIBUTING.md` for naming prefixes (`feat/`, `fix/`, `chore/`, etc.)
 - Hardcoding `aws-infra` subnet/SG IDs (use `ImportValue`)
 - Copying signal-calculation / monorepo patterns from unrelated repos
 - Reducing coverage thresholds or skipping hooks
-- TypeORM 1.x upgrades without human approval
+- TypeORM major upgrades without human approval
 
 ---
 

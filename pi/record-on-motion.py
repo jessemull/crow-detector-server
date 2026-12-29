@@ -28,7 +28,10 @@ _PI_DIR = Path(__file__).resolve().parent
 if str(_PI_DIR) not in sys.path:
     sys.path.insert(0, str(_PI_DIR))
 
+from heartbeat import Heartbeat  # noqa: E402
+from status_report import StatusReporter  # noqa: E402
 from record_on_motion_lib import (  # noqa: E402
+    BackgroundJob,
     ContinuousRetainPipeline,
     concat_segments,
     drop_incomplete_newest_segment,
@@ -44,6 +47,7 @@ from record_on_motion_lib import (  # noqa: E402
     visit_keep_after_epoch,
     visit_limits_from_env,
     wait_for_motion,
+    write_note,
 )
 
 # Seconds of segments kept around the first and last confirmed motion.
@@ -70,6 +74,7 @@ load_porch_env()
 API_BASE_URL = os.environ.get("PORCH_API_BASE_URL", "").rstrip("/")
 RTSP_URL = os.environ.get("PORCH_RTSP_URL", "").strip()
 RTSP_SAMPLE_URL = os.environ.get("PORCH_RTSP_SAMPLE_URL", "").strip()
+HEARTBEAT_URL = os.environ.get("PORCH_HEARTBEAT_URL", "").strip()
 PRIVATE_KEY_PATH = Path(
     os.environ.get(
         "PI_PORCH_PRIVATE_KEY_PATH",
@@ -92,6 +97,18 @@ def require_ffmpeg() -> str:
     if not path:
         raise SystemExit("ffmpeg not found on PATH — install ffmpeg on the LAN host")
     return path
+
+
+UPLOAD_ERRORS = (
+    OSError,
+    urllib.error.URLError,
+    http.client.HTTPException,
+    json.JSONDecodeError,
+    KeyError,
+    subprocess.SubprocessError,
+)
+PENDING_RETRY_SECONDS = 300.0
+PENDING_TTL_SECONDS = 24 * 60 * 60
 
 
 def require_rtsp_url() -> str:
@@ -260,14 +277,7 @@ def report_recorded_with_retries(key: str, *, attempts: int = 3) -> bool:
         try:
             report_recorded(key)
             return True
-        except (
-            OSError,
-            urllib.error.URLError,
-            http.client.IncompleteRead,
-            json.JSONDecodeError,
-            KeyError,
-            subprocess.SubprocessError,
-        ) as error:
+        except UPLOAD_ERRORS as error:
             last_error = error
             if attempt < attempts:
                 time.sleep(1.0)
@@ -276,19 +286,80 @@ def report_recorded_with_retries(key: str, *, attempts: int = 3) -> bool:
     return False
 
 
-def upload_and_remove(path: Path, *, attempts: int = 3) -> None:
+def pending_dir() -> Path:
+    return OUTPUT_DIR / "pending"
+
+
+def pending_clips() -> list[Path]:
+    return sorted(pending_dir().glob("clip-*.mp4"))
+
+
+def park_clip(path: Path) -> None:
+    """Keep a clip that could not be uploaded for a later pass."""
+    if not path.is_file():
+        return
+    try:
+        pending_dir().mkdir(parents=True, exist_ok=True)
+        path.replace(pending_dir() / path.name)
+    except OSError as error:
+        print(f"could not keep {path.name}: {type(error).__name__}")
+
+
+def park_count_report(path: Path, key: str) -> None:
+    """Remember an uploaded clip whose count report still has to be sent."""
+    try:
+        pending_dir().mkdir(parents=True, exist_ok=True)
+        write_note(pending_dir() / f"{path.stem}.key", key)
+    except OSError as error:
+        print(f"could not keep the report for {path.name}: {type(error).__name__}")
+
+
+def retry_pending(now: float | None = None) -> bool:
+    """Re-send waiting count reports and one waiting clip. True if it uploaded."""
+    moment = time.time() if now is None else now
+    for path in [*pending_dir().glob("*.key"), *pending_clips()]:
+        if moment - path.stat().st_mtime > PENDING_TTL_SECONDS:
+            print(f"giving up on {path.name}")
+            path.unlink(missing_ok=True)
+
+    for note in sorted(pending_dir().glob("*.key")):
+        key = note.read_text(encoding="utf-8").strip()
+        # An empty note names no upload, so there is nothing to send.
+        if not key or report_recorded_with_retries(key, attempts=1):
+            note.unlink(missing_ok=True)
+
+    waiting = pending_clips()
+    if not waiting:
+        return False
+    try:
+        key = upload_clip(waiting[0])
+    except UPLOAD_ERRORS as error:
+        print(f"retry failed for {waiting[0].name}: {_upload_failure_detail(error)}")
+        return False
+    if not report_recorded_with_retries(key, attempts=1):
+        park_count_report(waiting[0], key)
+    waiting[0].unlink(missing_ok=True)
+    return True
+
+
+def retry_and_report(reporter: StatusReporter) -> None:
+    had_waiting = bool(pending_clips())
+    uploaded = retry_pending()
+    if uploaded:
+        reporter.note_upload(True)
+        if pending_clips():
+            reporter.note_upload(False)
+    elif had_waiting and not pending_clips():
+        reporter.clear_upload_failure()
+
+
+def upload_and_remove(path: Path, *, attempts: int = 3) -> bool:
+    """Upload one clip. Returns False when the video did not reach storage."""
     last_error: BaseException | None = None
     for attempt in range(1, max(1, attempts) + 1):
         try:
             key = upload_clip(path)
-        except (
-            OSError,
-            urllib.error.URLError,
-            http.client.IncompleteRead,
-            json.JSONDecodeError,
-            KeyError,
-            subprocess.SubprocessError,
-        ) as error:
+        except UPLOAD_ERRORS as error:
             last_error = error
             if attempt < attempts:
                 time.sleep(1.0)
@@ -298,17 +369,20 @@ def upload_and_remove(path: Path, *, attempts: int = 3) -> None:
         # can re-drive POST /porch/clips/recorded (idempotent per key).
         if not report_recorded_with_retries(key, attempts=attempts):
             print(f"keeping local {path.name} until count report succeeds")
-            return
+            park_count_report(path, key)
+            return True
         try:
             path.unlink(missing_ok=True)
         except OSError as error:
             print(f"uploaded but failed to remove {path.name}: {type(error).__name__}")
         else:
             print(f"removed local {path.name}")
-        return
+        return True
     detail = _upload_failure_detail(last_error) if last_error else "error"
     print(f"upload failed for {path.name}: {detail}")
+    park_clip(path)
     prune_old_clips(time.time() - float(LOCAL_RETENTION))
+    return False
 
 
 def run_once() -> None:
@@ -387,6 +461,17 @@ def run_loop() -> None:
         f"gap={VISIT_GAP:.0f}s, cap={VISIT_CAP:.0f}s)"
     )
     visit_start: dict[str, float | None] = {"epoch": None}
+    heartbeat = Heartbeat(HEARTBEAT_URL, SEGMENT_DIR)
+    reporter = StatusReporter(
+        SEGMENT_DIR,
+        lambda body: signed_api_json("POST", "/status/report", body, timeout=10),
+        state_path=OUTPUT_DIR / "last-upload.txt",
+    )
+    if pending_clips():
+        reporter.note_upload(False)
+    reporter.start()
+    retry_after = {"at": time.monotonic()}
+    retries = BackgroundJob()
 
     def prune_for_state() -> None:
         start = visit_start["epoch"]
@@ -399,6 +484,11 @@ def run_loop() -> None:
                 segment_seconds=float(SEGMENT_TIME),
             )
         prune_local_segments(pipeline, keep_after_epoch=keep_after)
+        heartbeat.beat()
+        # On its own thread, so a stalled network cannot pause detection.
+        if start is None and time.monotonic() >= retry_after["at"]:
+            retry_after["at"] = time.monotonic() + PENDING_RETRY_SECONDS
+            retries.start(lambda: retry_and_report(reporter))
 
     try:
         with ContinuousRetainPipeline(
@@ -445,12 +535,12 @@ def run_loop() -> None:
                         window_start=window_start,
                         window_end=window_end,
                     )
-                    upload_and_remove(clip_path)
+                    reporter.note_upload(upload_and_remove(clip_path))
                 except (
                     RuntimeError,
                     OSError,
                     urllib.error.URLError,
-                    http.client.IncompleteRead,
+                    http.client.HTTPException,
                     json.JSONDecodeError,
                     subprocess.SubprocessError,
                 ) as error:
@@ -459,6 +549,10 @@ def run_loop() -> None:
                     time.sleep(2.0)
     except KeyboardInterrupt:
         print("\nstopped")
+    except (RuntimeError, OSError):
+        # The service manager restarts us. Say the camera is down first.
+        reporter.report_once(force=True)
+        raise
 
 
 def main() -> None:

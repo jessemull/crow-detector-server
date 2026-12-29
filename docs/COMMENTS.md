@@ -46,7 +46,10 @@ Do **not**:
 async function processDetection(labels: RekognitionLabel[]): Promise<void> {
   // Claude requires instance counts, not just label names
 
-  const analysis = await this.claudeService.analyzeAnimalPhoto(image, 'image/jpeg');
+  const analysis = await this.claudeService.analyzeAnimalPhoto(
+    image,
+    'image/jpeg',
+  );
 
   // Persist crow counts for gallery cooldown logic
 
@@ -54,7 +57,7 @@ async function processDetection(labels: RekognitionLabel[]): Promise<void> {
 }
 
 /**
- * Verifies an ECDSA device signature for Pi / Lambda callers.
+ * Verifies an ECDSA device signature for device callers.
  */
 export class EcdsaAuthGuard implements CanActivate {
   // implementation
@@ -63,7 +66,7 @@ export class EcdsaAuthGuard implements CanActivate {
 
 ---
 
-## Nest / Lambda notes
+## Nest notes
 
 - Prefer clarifying comments near auth bypass, SSL exceptions, and status-state machines.
 - Do not narrate DI constructor wiring.
