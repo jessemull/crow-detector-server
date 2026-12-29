@@ -4,6 +4,7 @@ import importlib.util
 import os
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.error
@@ -13,6 +14,8 @@ from unittest import mock
 _PI_DIR = Path(__file__).resolve().parent
 if str(_PI_DIR) not in sys.path:
     sys.path.insert(0, str(_PI_DIR))
+
+from record_on_motion_lib import BackgroundJob  # noqa: E402
 
 
 def load(file_name: str, name: str):
@@ -77,6 +80,16 @@ class PorchHookTests(_Temp):
             self.recorder.retry_pending()
 
         report.assert_called_once_with("porch/a.mp4", attempts=1)
+        self.assertEqual(list(self.recorder.pending_dir().glob("*.key")), [])
+
+    def test_an_empty_count_note_is_dropped(self) -> None:
+        self.recorder.park_count_report(self._clip(), "")
+        with mock.patch.object(
+            self.recorder, "report_recorded_with_retries"
+        ) as report:
+            self.recorder.retry_pending()
+
+        report.assert_not_called()
         self.assertEqual(list(self.recorder.pending_dir().glob("*.key")), [])
 
     def test_an_old_clip_is_given_up_and_the_warning_cleared(self) -> None:
@@ -145,6 +158,20 @@ class FeederHookTests(_Temp):
         )
         self.assertEqual(list(self.feeder.pending_visits_dir().iterdir()), [])
 
+    def test_an_unreadable_note_does_not_block_the_next(self) -> None:
+        self.feeder.park_visit(2, {"videoKey": "feeder/b.mp4"})
+        (self.feeder.pending_visits_dir() / "1.json").write_text("")
+
+        with mock.patch.object(self.feeder, "api_json") as api, mock.patch(
+            "builtins.print"
+        ):
+            self.feeder.retry_pending_visits()
+
+        api.assert_called_once_with(
+            "POST", "/feeder/visits", {"videoKey": "feeder/b.mp4"}
+        )
+        self.assertEqual(list(self.feeder.pending_visits_dir().iterdir()), [])
+
     def test_waiting_drops_old_segments_only(self) -> None:
         old = self.feeder.STAGING_DIR / "old.mp4"
         new = self.feeder.STAGING_DIR / "new.mp4"
@@ -160,6 +187,20 @@ class FeederHookTests(_Temp):
 
         self.assertFalse(old.exists())
         self.assertTrue(new.exists())
+
+
+class BackgroundJobTests(unittest.TestCase):
+    def test_runs_off_the_caller_one_at_a_time(self) -> None:
+        job = BackgroundJob()
+        release = threading.Event()
+
+        self.assertTrue(job.start(release.wait))
+        self.assertFalse(job.start(release.wait))
+
+        release.set()
+        job.wait(5)
+        self.assertTrue(job.start(release.wait))
+        job.wait(5)
 
 
 class RelayAckTests(_Temp):

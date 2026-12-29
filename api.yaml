@@ -542,11 +542,11 @@ paths:
         '201':
           description: Analysis result
         '400':
-          description: Validation failed (empty body, media type, or field limits)
+          description: Validation failed (empty body, media type, or field limits), or the frame is empty or too large
         '401':
           description: Unauthorized
         '403':
-          description: Caller is not the feeder host, or the frame is empty or too large
+          description: Caller is not the feeder host
 
   /feeder/visits:
     post:

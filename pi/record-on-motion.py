@@ -31,6 +31,7 @@ if str(_PI_DIR) not in sys.path:
 from heartbeat import Heartbeat  # noqa: E402
 from status_report import StatusReporter  # noqa: E402
 from record_on_motion_lib import (  # noqa: E402
+    BackgroundJob,
     ContinuousRetainPipeline,
     concat_segments,
     drop_incomplete_newest_segment,
@@ -46,6 +47,7 @@ from record_on_motion_lib import (  # noqa: E402
     visit_keep_after_epoch,
     visit_limits_from_env,
     wait_for_motion,
+    write_note,
 )
 
 # Seconds of segments kept around the first and last confirmed motion.
@@ -307,7 +309,7 @@ def park_count_report(path: Path, key: str) -> None:
     """Remember an uploaded clip whose count report still has to be sent."""
     try:
         pending_dir().mkdir(parents=True, exist_ok=True)
-        (pending_dir() / f"{path.stem}.key").write_text(key, encoding="utf-8")
+        write_note(pending_dir() / f"{path.stem}.key", key)
     except OSError as error:
         print(f"could not keep the report for {path.name}: {type(error).__name__}")
 
@@ -321,7 +323,9 @@ def retry_pending(now: float | None = None) -> bool:
             path.unlink(missing_ok=True)
 
     for note in sorted(pending_dir().glob("*.key")):
-        if report_recorded_with_retries(note.read_text(encoding="utf-8"), attempts=1):
+        key = note.read_text(encoding="utf-8").strip()
+        # An empty note names no upload, so there is nothing to send.
+        if not key or report_recorded_with_retries(key, attempts=1):
             note.unlink(missing_ok=True)
 
     waiting = pending_clips()
@@ -467,6 +471,7 @@ def run_loop() -> None:
         reporter.note_upload(False)
     reporter.start()
     retry_after = {"at": time.monotonic()}
+    retries = BackgroundJob()
 
     def prune_for_state() -> None:
         start = visit_start["epoch"]
@@ -480,10 +485,10 @@ def run_loop() -> None:
             )
         prune_local_segments(pipeline, keep_after_epoch=keep_after)
         heartbeat.beat()
-        # Between visits only, and one clip at a time, so detection is not held.
+        # On its own thread, so a stalled network cannot pause detection.
         if start is None and time.monotonic() >= retry_after["at"]:
             retry_after["at"] = time.monotonic() + PENDING_RETRY_SECONDS
-            retry_and_report(reporter)
+            retries.start(lambda: retry_and_report(reporter))
 
     try:
         with ContinuousRetainPipeline(

@@ -32,6 +32,7 @@ if str(_PI_DIR) not in sys.path:
 
 from status_report import StatusReporter, error_detail  # noqa: E402
 from record_on_motion_lib import (  # noqa: E402
+    BackgroundJob,
     ContinuousRetainPipeline,
     classify_sample_offsets,
     concat_segments,
@@ -44,6 +45,7 @@ from record_on_motion_lib import (  # noqa: E402
     segments_covering,
     visit_limits_from_env,
     wait_for_motion,
+    write_note,
 )
 
 STAGING_DIR = Path.home() / "feeder-staging"
@@ -61,6 +63,7 @@ PENDING_TTL_SECONDS = 24 * 60 * 60
 # Set by --visits. Other modes send no check-in.
 status_reporter: StatusReporter | None = None
 _next_retry = 0.0
+_visit_retries = BackgroundJob()
 
 
 def load_feeder_env(path: Path = ENV_PATH) -> None:
@@ -207,9 +210,7 @@ def pending_visits_dir() -> Path:
 def park_visit(stamp: int, body: dict) -> None:
     """Keep the row for an uploaded visit that the API did not accept yet."""
     pending_visits_dir().mkdir(parents=True, exist_ok=True)
-    (pending_visits_dir() / f"{stamp}.json").write_text(
-        json.dumps(body), encoding="utf-8"
-    )
+    write_note(pending_visits_dir() / f"{stamp}.json", json.dumps(body))
 
 
 def retry_pending_visits(now: float | None = None) -> None:
@@ -220,7 +221,14 @@ def retry_pending_visits(now: float | None = None) -> None:
             note.unlink(missing_ok=True)
             continue
         try:
-            api_json("POST", "/feeder/visits", json.loads(note.read_text("utf-8")))
+            body = json.loads(note.read_text("utf-8"))
+        except ValueError:
+            # Unreadable notes are dropped so they cannot block the rest.
+            print(f"dropping unreadable visit note {note.stem}")
+            note.unlink(missing_ok=True)
+            continue
+        try:
+            api_json("POST", "/feeder/visits", body)
         except Exception as error:
             print(f"visit retry failed: {error_detail(error)}")
             if getattr(error, "code", None) != 400:
@@ -238,7 +246,7 @@ def tidy_while_waiting(pipeline: ContinuousRetainPipeline, keep_seconds: float) 
         path.unlink(missing_ok=True)
     if time.monotonic() >= _next_retry:
         _next_retry = time.monotonic() + PENDING_RETRY_SECONDS
-        retry_pending_visits()
+        _visit_retries.start(retry_pending_visits)
 
 
 def record_motion_visit(destination: Path) -> float:
@@ -517,7 +525,7 @@ def main() -> None:
             lambda body: api_json("POST", "/status/report", body),
         )
         status_reporter.start()
-        retry_pending_visits()
+        _visit_retries.start(retry_pending_visits)
         # Proofs stay on the default loop so a button press cannot publish a gallery clip.
         while True:
             handle_visit_once()
